@@ -329,7 +329,7 @@ async def open_house_sign_in_webhook(request: Request) -> Dict[str, Any]:
         "name": {"firstName": first_name, "lastName": last_name},
         "leadSource": "Open House",
         "market": city,
-        "canEmail": True,
+        "canEmail": bool(email),
         "contactRole": "Customer",
     }
     if phone:
