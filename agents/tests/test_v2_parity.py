@@ -139,6 +139,27 @@ class TestAgentHubV2Parity(unittest.TestCase):
         self.assertIn("Deleted Customer", act_cust)
         mock_client.delete.assert_awaited_once()
 
+    def test_workspace_mcp_guardrails_and_auth_url(self):
+        import workspace_tools
+
+        # Never auto-send emails; calendar creates stay automated; calendar deletes require approval
+        self.assertEqual(pre_tool_use_hook("gmail_send_message", {})["decision"], "BLOCK")
+        self.assertEqual(
+            pre_tool_use_hook("workspace_gmail_create_draft", {"to": "lokeshchanana@gmail.com", "subject": "Hi", "body": "Test"})["decision"],
+            "ALLOW",
+        )
+        self.assertEqual(
+            pre_tool_use_hook("workspace_calendar_create", {"summary": "Showing", "start_iso": "2026-12-01T10:00:00-08:00", "end_iso": "2026-12-01T11:00:00-08:00"})["decision"],
+            "ALLOW",
+        )
+        self.assertEqual(
+            pre_tool_use_hook("workspace_calendar_delete", {"event_id": "evt_1"})["decision"],
+            "REQUIRE_APPROVAL",
+        )
+        status = workspace_tools.get_workspace_status()
+        self.assertIn("gmail", status["mcp_endpoints"])
+        self.assertIn("calendar", status["mcp_endpoints"])
+
 
 if __name__ == "__main__":
     unittest.main()

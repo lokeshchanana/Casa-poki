@@ -15,6 +15,7 @@ APPROVAL_GATED_TOOLS = {
     "infra_restart_container",
     "social_approve_and_schedule",
     "process_post_close_drips",
+    "workspace_calendar_delete",
 }
 
 
@@ -37,6 +38,13 @@ def pre_tool_use_hook(tool_name: str, args: Dict[str, Any], session_id: str = ""
     """
     args = args or {}
 
+    # 0. Hard Policy Block: Never auto-send emails via any tool
+    if "send_email" in tool_name or "gmail_send" in tool_name:
+        return {
+            "decision": "BLOCK",
+            "reason": "Direct email sending is blocked by policy. Use workspace_gmail_create_draft to save a draft instead.",
+        }
+
     # 1. Hard Policy Block: Zero Stray Communications
     if tool_name in (
         "create_contact",
@@ -44,6 +52,8 @@ def pre_tool_use_hook(tool_name: str, args: Dict[str, Any], session_id: str = ""
         "crm_entity_operation",
         "enroll_buyer_post_close",
         "manage_notes",
+        "workspace_gmail_create_draft",
+        "workspace_calendar_create",
     ):
         stray_err = _contains_stray_contact_info(args)
         if stray_err:

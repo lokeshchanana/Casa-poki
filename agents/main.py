@@ -2,7 +2,7 @@ import asyncio
 from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from infra_tools import (
@@ -50,6 +50,7 @@ import social_db
 from social_router import router as social_router
 from webhooks_router import router as webhooks_router
 from brevo_sync import sync_twenty_to_brevo
+from workspace_tools import exchange_workspace_code, get_workspace_auth_url, get_workspace_status
 
 app = FastAPI(title="Multi-Agent Manager Hub (Manager + IT + Auditor + Social Studio)")
 app.include_router(social_router)
@@ -306,6 +307,39 @@ async def manager_chat_approve(req: ApprovalRequest) -> dict:
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "Approval failed"))
     return res
+
+
+@app.get("/api/manager/workspace/status")
+def workspace_status() -> dict:
+    return get_workspace_status()
+
+
+@app.get("/api/manager/workspace/oauth/url")
+def workspace_oauth_url() -> dict:
+    res = get_workspace_auth_url()
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "OAuth not configured"))
+    return res
+
+
+@app.get("/api/manager/workspace/oauth/callback")
+async def workspace_oauth_callback(code: Optional[str] = None, error: Optional[str] = None):
+    if error or not code:
+        return HTMLResponse(
+            f"<h3>Google Workspace Authorization Failed</h3><p>{error or 'Missing authorization code'}</p>",
+            status_code=400,
+        )
+    res = await exchange_workspace_code(code)
+    if not res.get("ok"):
+        return HTMLResponse(
+            f"<h3>Token Exchange Failed</h3><pre>{res.get('error')}</pre>",
+            status_code=400,
+        )
+    return HTMLResponse(
+        "<h2>✅ Google Workspace MCP Connected!</h2>"
+        "<p>Gmail (Read &amp; Drafts), Calendar, Drive, Sheets, and Docs are now authorized for Casa-poki agents.</p>"
+        "<p>You can close this tab and return to <a href='https://checkin.lokeshchanana.com'>Manager Chat</a>.</p>"
+    )
 
 
 # =============================================================================
