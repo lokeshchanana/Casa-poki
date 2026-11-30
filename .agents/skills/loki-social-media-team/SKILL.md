@@ -1,33 +1,26 @@
 ---
 name: loki-social-media-team
 description: >-
-  Master operating runbook for Lokesh Chanana's 5-agent Social Media Team across
-  static image posts (WA Market Infographics, IG Posts/Carousels/Stories, Facebook, X/Twitter).
-  Enforces zero AI sound/voice, locked 2D flat-vector avatars, WA RCW 18.85 compliance,
-  and strict human-in-the-loop approval before Postiz scheduling.
+  Master operating runbook for Lokesh Chanana's revamped Social Media Team v2 across
+  Instagram (Carousels, Feed, Stories), Facebook, X/Twitter, and Google Business Profile
+  (Google Drive Drop for Gemini Web). Enforces the Independent Social Doctrine, 7-source
+  deep viral research, Adversarial Critic Loop, Episodic Feedback Memory, zero AI sound,
+  and strict human-in-the-loop approval.
 ---
 
-# Lokesh Chanana — Social Media Team Runbook
+# Lokesh Chanana — Social Media Team v2 Runbook
 
-Always read [product-marketing.md](../../product-marketing.md), [loki-brand-design](../loki-brand-design/SKILL.md), and [loki-avatar-studio](../loki-avatar-studio/SKILL.md) before producing any social asset.
+Read [loki-social-doctrine](../loki-social-doctrine/SKILL.md), [social-critic-antislop](../social-critic-antislop/SKILL.md), [wa-real-estate-market-intel](../wa-real-estate-market-intel/SKILL.md), and [loki-avatar-studio](../loki-avatar-studio/SKILL.md).
 
-## 1. Active Content Mode: STATIC IMAGES ONLY (ZERO AI SOUND)
-- **NO AI VOICE / TTS:** Do NOT generate AI-voiced Reels or TikToks (`edge-tts` / synthetic voices are disabled). Voiceover video formats stay paused until Lokesh provides his personal voice model.
-- Focus 100% on crisp, high-save **static graphics & carousels** combining Lokesh's **approved 2D flat-vector avatars** (`/tank/social/avatars/`) and **curated real photos** (`/tank/social/photos/`).
+## 1. The 6-Stage Cyclical Agentic Pipeline
+1. **Devon Brooks (`social_scout`)** — 7-source live intelligence (IG/TikTok viral mining, Tavily/Brave WA housing data, free Puget Sound Reddit listening, Google News RSS, Google Calendar Open Houses).
+2. **Maya Reyes (`marketing`)** — Reads `social_feedback_memory`, picks sharp PoV + Carousel Framework + Visual Archetype + Loki/Poki Photo vs. 2D Vector Avatar, drafts client-useful copy.
+3. **Audrey Chen (`auditor`)** — Runs deterministic Anti-Slop linter + 4-axis adversarial critique (score >= 8.0/10, max 2 auto-revisions back to Maya before human review).
+4. **Nadia Kapoor (`avatar_artist`)** — Curates Loki & Poki photos from Google Photos Shared Albums / Picker + approved 2D flat-vector avatars.
+5. **Leo Bennett (`content_producer`)** — Renders crisp Retina PNGs via Headless Chromium HTML/CSS (`agents/social_html_studio.py`) across 5 social archetypes + `gbp_post` (`1200×900`).
+6. **Priya Nair (`social_ops`)** — Captures owner rejection reasons & edit diffs into Episodic Feedback Memory, runs Sunday Weekly Anchor + Daily Breaking Radar, schedules approved IG/FB/X posts to Postiz, and exports approved GBP posts to Google Drive (`Casa-Poki GBP Ready To Post`) for Gemini Web.
 
-## 2. The 5-Agent Social Media Wing (`agent-hub`)
-1. **Devon Brooks (`social_scout`)** — WA Real Estate Market & Viral Format Scout.
-2. **Nadia Kapoor (`avatar_artist`)** — 2D Vector Avatar Studio & Google Photos Curator (strictly follows `loki_avatar_crop_ref.png` identity lock).
-3. **Maya Reyes (`marketing`)** — Creative Director & Brand Storyteller (warm PNW neighborly voice, zero AI tells, picks Vector Avatar vs. Real Photo).
-4. **Leo Bennett (`content_producer`)** — Static Content Producer (`market_infographic` 9:16, `instagram_carousel` / `instagram_post` 4:5, `instagram_story` 9:16, `facebook` 1.91:1, `twitter` 16:9).
-5. **Priya Nair (`social_ops`)** — Analytics, Static Cadence & Approval Queue Strategist.
-
-## 3. Strict Human-in-the-Loop Approval Gate (CRITICAL)
-- **NEVER auto-publish** to any platform.
-- Every post lands in `PENDING_APPROVAL` in `Social Studio` (`checkin.lokeshchanana.com/?tab=social`) and only dispatches to **Postiz** after Lokesh clicks **Approve & Schedule**.
-
-## 4. Mandatory Editorial & Legal Checklist
-- **Brokerage Prominence (WA RCW 18.85):** Include `Lokesh Chanana (Loki) • Real Broker LLC`.
-- **Listing Credit:** Always credit `Listed by [Agent] | [Brokerage]` when highlighting another agent's listing.
-- **Fair Housing:** Zero steering or demographic-targeting language.
-- **Zero AI Tells:** No em dashes (`—`), no *"It's not X, it's Y"*, no *"No X, no Y, no Z"*, no *"Agree?"* / *"Let that sink in."*, no emoji-bullet spam.
+## 2. Hard Safety & Scope Boundaries
+- **Static Images Only (Zero AI Sound/Voice)** until Lokesh's personal voice model is provided.
+- **Human-in-the-Loop Gate:** Zero auto-publishing. Everything stages in `PENDING_APPROVAL`.
+- **SEO Separation:** This team owns Social + GBP Local Drops; Technical Website SEO (`lokeshchanana.com` pages, schema, Search Console) belongs to a dedicated future SEO Team sharing Devon's research feed.

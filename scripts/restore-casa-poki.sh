@@ -220,7 +220,7 @@ COMPOSE_DIRS=(
   "postiz"
 )
 
-mkdir -p /tank/social/avatars /tank/social/photos /tank/social/renders /tank/social/fonts /tank/social/analytics /tank/postiz/postgres /tank/postiz/redis /tank/postiz/config /tank/postiz/uploads
+mkdir -p /tank/social/avatars /tank/social/avatar_refs /tank/social/photos /tank/social/renders /tank/social/fonts /tank/social/analytics /tank/postiz/postgres /tank/postiz/redis /tank/postiz/config /tank/postiz/uploads
 chown -R "${TARGET_USER}:${TARGET_USER}" /tank/social || true
 
 for d in "${COMPOSE_DIRS[@]}"; do
@@ -256,9 +256,19 @@ if [ -f "${REPO_DIR}/scripts/casa-poki-sync.sh" ]; then
     cp -a "${REPO_DIR}/scripts/systemd/ha-guardian.timer" /etc/systemd/system/
     systemctl enable --now ha-guardian.timer
   fi
+  if [ -f "${REPO_DIR}/scripts/systemd/social-weekly-autopilot.service" ]; then
+    cp -a "${REPO_DIR}/scripts/systemd/social-weekly-autopilot.service" /etc/systemd/system/
+    cp -a "${REPO_DIR}/scripts/systemd/social-weekly-autopilot.timer" /etc/systemd/system/
+    systemctl enable --now social-weekly-autopilot.timer
+  fi
+  if [ -f "${REPO_DIR}/scripts/systemd/social-daily-radar.service" ]; then
+    cp -a "${REPO_DIR}/scripts/systemd/social-daily-radar.service" /etc/systemd/system/
+    cp -a "${REPO_DIR}/scripts/systemd/social-daily-radar.timer" /etc/systemd/system/
+    systemctl enable --now social-daily-radar.timer
+  fi
   systemctl daemon-reload
   systemctl enable --now casa-poki-sync.timer
-  log_ok "Nightly replication and Google Drive bills ingestion timers enabled."
+  log_ok "Nightly replication, Google Drive bills, HA Guardian, and Social Media v2 timers enabled."
 fi
 
 echo "========================================================================"

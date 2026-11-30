@@ -1,0 +1,11 @@
+[Unit]
+Description=Social Media Team v2 — Weekly Anchor Batch Timer (Sundays 5:00 PM PT)
+Requires=social-weekly-autopilot.service
+
+[Timer]
+OnCalendar=Sun *-*-* 17:00:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

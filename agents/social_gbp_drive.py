@@ -1,0 +1,160 @@
+"""
+Google Business Profile (GBP) -> Google Drive Drop Exporter (For Gemini Web)
+===========================================================================
+Uses Lokesh's ALREADY-AUTHORIZED Google Workspace Drive OAuth token
+(`workspace_tools.get_valid_access_token()`) to automatically upload approved
+GBP posts (1200x900 PNG + GBP_POST_READY.txt instructions) into:
+
+  Google Drive / Casa-Poki GBP Ready To Post / YYYY-MM-DD_<slug>/
+
+Lokesh can then open Gemini Web and say:
+  "Grab the latest post from my 'Casa-Poki GBP Ready To Post' Drive folder
+   and publish it to my Google Business Profile."
+"""
+
+import json
+import os
+import re
+from datetime import datetime
+from typing import Any, Dict, Optional
+
+import httpx
+
+import workspace_tools
+
+GBP_ROOT_FOLDER_NAME = "Casa-Poki GBP Ready To Post"
+DRIVE_API = "https://www.googleapis.com/drive/v3"
+DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
+
+
+async def _find_or_create_folder(client: httpx.AsyncClient, token: str, name: str, parent_id: Optional[str] = None) -> Dict[str, Any]:
+    headers = {"Authorization": f"Bearer {token}"}
+    q = f"name = '{name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    if parent_id:
+        q += f" and '{parent_id}' in parents"
+    r = await client.get(f"{DRIVE_API}/files", params={"q": q, "fields": "files(id,name,webViewLink)"}, headers=headers)
+    if r.status_code == 200:
+        files = r.json().get("files") or []
+        if files:
+            return files[0]
+
+    meta: Dict[str, Any] = {"name": name, "mimeType": "application/vnd.google-apps.folder"}
+    if parent_id:
+        meta["parents"] = [parent_id]
+    cr = await client.post(
+        f"{DRIVE_API}/files",
+        params={"fields": "id,name,webViewLink"},
+        headers={**headers, "Content-Type": "application/json"},
+        json=meta,
+    )
+    cr.raise_for_status()
+    return cr.json()
+
+
+async def _upload_multipart_file(
+    client: httpx.AsyncClient,
+    token: str,
+    folder_id: str,
+    filename: str,
+    mime_type: str,
+    content_bytes: bytes,
+) -> Dict[str, Any]:
+    boundary = "casa_poki_gbp_boundary_928371"
+    meta = json.dumps({"name": filename, "parents": [folder_id]}).encode("utf-8")
+    body = (
+        f"--{boundary}\r\n"
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+    ).encode("utf-8") + meta + (
+        f"\r\n--{boundary}\r\n"
+        f"Content-Type: {mime_type}\r\n\r\n"
+    ).encode("utf-8") + content_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    r = await client.post(
+        f"{DRIVE_UPLOAD_API}/files",
+        params={"uploadType": "multipart", "fields": "id,name,webViewLink"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"multipart/related; boundary={boundary}",
+        },
+        content=body,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+async def export_gbp_post_to_drive(
+    title: str,
+    caption: str,
+    image_path: Optional[str] = None,
+    cta_type: str = "Learn more",
+    cta_url: str = "https://lokeshchanana.com",
+    region: str = "Greater Seattle, WA",
+    sources: Optional[list] = None,
+) -> Dict[str, Any]:
+    """Uploads an approved GBP post bundle (image + copy + Gemini instructions) to Google Drive."""
+    token = await workspace_tools.get_valid_access_token()
+    if not token:
+        return {
+            "ok": False,
+            "error": "Google Workspace Drive is not authorized yet. Authorize in Workspace settings first.",
+        }
+
+    slug = re.sub(r"[^a-z0-9]+", "-", (title or "gbp-update").lower()).strip("-")[:40]
+    folder_name = f"{datetime.utcnow().strftime('%Y-%m-%d')}_{slug}"
+
+    instructions_md = f"""# Google Business Profile (GBP) Post — Ready To Publish
+
+**Status:** OWNER APPROVED (Ready for Gemini Web -> GBP)
+**Target Business Profile:** Lokesh Chanana (Loki) — Real Broker LLC
+**Region / Local SEO Focus:** {region}
+**Recommended CTA Button:** {cta_type}
+**CTA Link:** {cta_url}
+
+---
+
+## Exact GBP Post Copy (Copy & Paste)
+
+{caption.strip()[:1480]}
+
+---
+
+## Attached Visual
+- File: `gbp_post_image.png` (1200x900 4:3 GBP-optimized static graphic)
+
+## Verified Sources
+{chr(10).join('- ' + s for s in (sources or ['Local WA Market Research']))}
+
+---
+
+## Quick Prompt For Gemini Web
+> Open the latest folder inside my Google Drive folder "{GBP_ROOT_FOLDER_NAME}", read `GBP_POST_READY.md`, attach `gbp_post_image.png`, and create a new Google Business Profile Update post with CTA "{cta_type}" linking to {cta_url}.
+"""
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            root_folder = await _find_or_create_folder(client, token, GBP_ROOT_FOLDER_NAME)
+            post_folder = await _find_or_create_folder(client, token, folder_name, parent_id=root_folder["id"])
+
+            uploaded = []
+            md_res = await _upload_multipart_file(
+                client, token, post_folder["id"], "GBP_POST_READY.md", "text/markdown", instructions_md.encode("utf-8")
+            )
+            uploaded.append(md_res)
+
+            if image_path and os.path.exists(image_path):
+                with open(image_path, "rb") as f:
+                    img_bytes = f.read()
+                img_res = await _upload_multipart_file(
+                    client, token, post_folder["id"], "gbp_post_image.png", "image/png", img_bytes
+                )
+                uploaded.append(img_res)
+
+        return {
+            "ok": True,
+            "root_folder": GBP_ROOT_FOLDER_NAME,
+            "folder_name": folder_name,
+            "folder_url": post_folder.get("webViewLink", ""),
+            "files": uploaded,
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}

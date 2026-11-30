@@ -1,12 +1,6 @@
 """
-Social Studio & Approval Queue FastAPI Router (Static-First + Avatar Review)
-============================================================================
-Exposes `/api/manager/social/*` endpoints for `checkin.lokeshchanana.com`:
-  - Dashboard & Approval Queue (list, approve & schedule to Postiz, revise, reject, delete)
-  - Static Post Generator (WA Market Infographic, IG Carousel/Post/Story, Facebook, X)
-  - Media Assets (Approve / Set Master / Reject & Remove avatars, upload photos, serve files)
-  - Google Photos Picker OAuth + session polling
-  - Analytics & Adaptive Cadence
+Social Studio v2 FastAPI Router (Deep Research, Critic Loop, Loki & Poki Photos, GBP Drive)
+===========================================================================================
 """
 
 import os
@@ -20,9 +14,14 @@ from pydantic import BaseModel
 import google_photos_picker
 import postiz_client
 import social_db
+import social_gbp_drive
+import social_pipeline
+import social_research
 import social_tools
+import web_research
+import workspace_tools
 
-router = APIRouter(prefix="/api/manager/social", tags=["Social Studio"])
+router = APIRouter(prefix="/api/manager/social", tags=["Social Studio v2"])
 
 
 class ApprovePostRequest(BaseModel):
@@ -35,20 +34,41 @@ class RevisePostRequest(BaseModel):
     revision_notes: str
 
 
+class RejectPostRequest(BaseModel):
+    reason_tag: str = "other"
+    note: str = ""
+
+
 class AssetStatusRequest(BaseModel):
-    approval_status: str  # 'MASTER' | 'APPROVED' | 'PENDING_REVIEW' | 'REJECTED'
+    approval_status: str
+    subject_tag: Optional[str] = None
+
+
+class PipelineRunRequest(BaseModel):
+    mode: str = "weekly"  # 'weekly' | 'daily_radar' | 'custom'
+    custom_topic: str = ""
+    use_agy: bool = True
+
+
+class SharedAlbumImportRequest(BaseModel):
+    album_url: str
+    subject_tag: str = "loki_and_poki"
 
 
 class GenerateSampleRequest(BaseModel):
-    platform: str = "market_infographic"
+    platform: str = "instagram_carousel"
+    archetype: Optional[str] = None
     visual_mode: str = "animated_avatar"
-    pillar: str = "market_update"
-    kicker: str = "WA MARKET PULSE"
-    region: str = "King County • Kent, WA"
-    title: str = "King County Housing Market Analysis"
-    subheadline: str = "Weekly Puget Sound Snapshot"
+    subject_preference: str = ""
+    pillar: str = "local_math"
+    kicker: str = "GREATER SEATTLE"
+    region: str = "King & Pierce County, WA"
+    title: str = "What Puget Sound Buyers Need to Check Before Making an Offer"
+    subheadline: str = "Real local math without the national clickbait"
     caption: str = ""
-    stats: Optional[List[Dict[str, str]]] = None
+    stats: Optional[List[Dict[str, Any]]] = None
+    bullet_points: Optional[List[str]] = None
+    sources: Optional[List[str]] = None
     asset_id: Optional[str] = None
 
 
@@ -57,24 +77,47 @@ async def social_overview() -> Dict[str, Any]:
     social_db.init_social_db()
     posts = social_db.list_social_posts(status="ALL", limit=60)
     assets = social_db.list_media_assets()
-    briefs = social_db.list_research_briefs(limit=12)
+    briefs = social_db.list_research_briefs(limit=15)
     cadence = social_db.list_cadence_rules()
     analytics = social_db.get_analytics_summary()
+    feedback = social_db.list_feedback_memory(limit=15)
     postiz_status = await postiz_client.check_status()
+    ws_status = workspace_tools.get_workspace_status()
     return {
         "ok": True,
+        "version": "2.0",
         "static_only_mode": True,
         "posts": posts,
         "assets": assets,
         "briefs": briefs,
         "cadence": cadence,
         "analytics": analytics,
+        "feedback_memory": feedback,
+        "search_quota": web_research.get_search_quota_status(),
         "postiz": postiz_status,
+        "gdrive_gbp_ready": bool(ws_status.get("authorized")),
         "google_photos": {
             "configured": google_photos_picker.is_configured(),
             "connected": bool(social_db.get_oauth_token("google_photos")),
+            "shared_album_supported": True,
         },
     }
+
+
+@router.post("/pipeline/run")
+async def run_pipeline(req: PipelineRunRequest) -> Dict[str, Any]:
+    return await social_pipeline.run_autonomous_social_pipeline(
+        mode=req.mode,
+        custom_topic=req.custom_topic,
+        use_agy=req.use_agy,
+    )
+
+
+@router.post("/research/run")
+async def run_research(mode: str = Query(default="weekly")) -> Dict[str, Any]:
+    if mode == "daily_radar":
+        return await social_research.run_daily_breaking_radar()
+    return await social_research.run_deep_weekly_research()
 
 
 @router.get("/posts")
@@ -86,16 +129,18 @@ def list_posts(status: str = "ALL") -> Dict[str, Any]:
 @router.post("/posts/generate")
 async def generate_post(req: GenerateSampleRequest) -> Dict[str, Any]:
     caption = req.caption.strip() or (
-        f"{req.title} ({req.region}). Across Greater Seattle, buyers are getting a little more breathing room "
-        "on days on market while well-prepped homes in Kent, Renton, and Bothell continue to move steadily. "
-        "Want a neighborhood breakdown tailored to your budget? Call or text (801) 860-1052.\n\n"
-        "Lokesh Chanana (Loki) • Real Broker LLC"
+        f"{req.title} ({req.region}). Local neighborhood data beats national headlines every time. "
+        "Save this post or DM me your city for a custom monthly payment breakdown. "
+        "Call or text (801) 860-1052.\n\n"
+        "Lokesh Chanana (Loki) | Real Broker LLC"
     )
     return await social_tools.execute_social_tool(
         "social_render_content",
         {
             "platform": req.platform,
+            "archetype": req.archetype,
             "visual_mode": req.visual_mode,
+            "subject_preference": req.subject_preference,
             "pillar": req.pillar,
             "kicker": req.kicker,
             "region": req.region,
@@ -103,6 +148,8 @@ async def generate_post(req: GenerateSampleRequest) -> Dict[str, Any]:
             "subheadline": req.subheadline,
             "caption": caption,
             "stats": req.stats or [],
+            "bullet_points": req.bullet_points or [],
+            "sources": req.sources or [],
             "asset_id": req.asset_id,
         },
     )
@@ -118,6 +165,23 @@ async def approve_post(post_id: str, req: ApprovePostRequest) -> Dict[str, Any]:
     )
 
 
+@router.post("/posts/{post_id}/export-gbp")
+async def export_gbp(post_id: str) -> Dict[str, Any]:
+    post = social_db.get_social_post(post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    img = (post.get("media_paths") or [None])[0]
+    exp = await social_gbp_drive.export_gbp_post_to_drive(
+        title=post["title"],
+        caption=post["caption"],
+        image_path=img,
+        sources=post.get("sources") or [],
+    )
+    if exp.get("ok"):
+        social_db.update_social_post(post_id, status="EXPORTED_GDRIVE_GBP", gdrive_export_url=exp.get("folder_url", ""))
+    return exp
+
+
 @router.post("/posts/{post_id}/revise")
 def revise_post(post_id: str, req: RevisePostRequest) -> Dict[str, Any]:
     updated = social_db.update_social_post(
@@ -125,14 +189,35 @@ def revise_post(post_id: str, req: RevisePostRequest) -> Dict[str, Any]:
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Post not found")
+    social_db.record_feedback_memory(
+        feedback_type="revision",
+        post_id=post_id,
+        reason_tag="owner_revision",
+        lesson=f"Revision requested on {updated['platform']} ({updated.get('archetype','')}): {req.revision_notes}",
+        platform=updated["platform"],
+        archetype=updated.get("archetype", ""),
+    )
     return {"ok": True, "post": updated}
 
 
 @router.post("/posts/{post_id}/reject")
-def reject_post(post_id: str) -> Dict[str, Any]:
+def reject_post(post_id: str, req: Optional[RejectPostRequest] = None) -> Dict[str, Any]:
     updated = social_db.update_social_post(post_id, status="REJECTED")
     if not updated:
         raise HTTPException(status_code=404, detail="Post not found")
+    reason_tag = req.reason_tag if req else "rejected"
+    note = (req.note if req else "").strip()
+    lesson = f"Owner rejected {updated['platform']} ({updated.get('archetype','')}) titled '{updated['title'][:60]}' — reason: {reason_tag}"
+    if note:
+        lesson += f" ({note})"
+    social_db.record_feedback_memory(
+        feedback_type="rejection",
+        post_id=post_id,
+        reason_tag=reason_tag,
+        lesson=lesson,
+        platform=updated["platform"],
+        archetype=updated.get("archetype", ""),
+    )
     return {"ok": True, "post": updated}
 
 
@@ -145,15 +230,15 @@ def delete_post(post_id: str) -> Dict[str, Any]:
 
 
 @router.get("/assets")
-def list_assets(asset_type: Optional[str] = None) -> Dict[str, Any]:
+def list_assets(asset_type: Optional[str] = None, subject_tag: Optional[str] = None) -> Dict[str, Any]:
     social_db.init_social_db()
-    return {"ok": True, "assets": social_db.list_media_assets(asset_type=asset_type)}
+    return {"ok": True, "assets": social_db.list_media_assets(asset_type=asset_type, subject_tag=subject_tag)}
 
 
 @router.post("/assets/{asset_id}/status")
 def update_asset_status(asset_id: str, req: AssetStatusRequest) -> Dict[str, Any]:
     try:
-        updated = social_db.update_media_asset_status(asset_id, req.approval_status)
+        updated = social_db.update_media_asset_status(asset_id, req.approval_status, subject_tag=req.subject_tag)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if not updated:
@@ -170,13 +255,17 @@ def reject_and_delete_asset(asset_id: str) -> Dict[str, Any]:
 
 
 @router.post("/assets/upload")
-async def upload_photo(file: UploadFile = File(...), title: Optional[str] = Query(default=None)) -> Dict[str, Any]:
+async def upload_photo(
+    file: UploadFile = File(...),
+    title: Optional[str] = Query(default=None),
+    subject_tag: str = Query(default="loki_and_poki"),
+) -> Dict[str, Any]:
     photo_dir = os.path.join(social_db.SOCIAL_DIR, "photos")
     os.makedirs(photo_dir, exist_ok=True)
     ext = os.path.splitext(file.filename or "photo.jpg")[1].lower() or ".jpg"
     if ext not in (".jpg", ".jpeg", ".png", ".webp"):
         raise HTTPException(status_code=400, detail="Only JPG, PNG, or WEBP images are supported")
-    dest = os.path.join(photo_dir, f"upload_{uuid.uuid4().hex[:10]}{ext}")
+    dest = os.path.join(photo_dir, f"upload_{subject_tag}_{uuid.uuid4().hex[:10]}{ext}")
     content = await file.read()
     with open(dest, "wb") as f:
         f.write(content)
@@ -184,10 +273,20 @@ async def upload_photo(file: UploadFile = File(...), title: Optional[str] = Quer
         asset_type="photo",
         title=title or file.filename or "Uploaded Photo",
         file_path=dest,
-        pose_or_tags="upload,personal,loki",
+        pose_or_tags=f"upload,personal,{subject_tag}",
         source="upload",
+        subject_tag=subject_tag,
+        approval_status="APPROVED",
     )
     return {"ok": True, "asset": asset}
+
+
+@router.post("/google-photos/import-album")
+async def import_google_photos_shared_album(req: SharedAlbumImportRequest) -> Dict[str, Any]:
+    return await google_photos_picker.import_shared_album(
+        album_url=req.album_url,
+        subject_tag=req.subject_tag,
+    )
 
 
 @router.get("/media-file")

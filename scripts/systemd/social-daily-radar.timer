@@ -1,0 +1,11 @@
+[Unit]
+Description=Social Media Team v2 — Daily Breaking & Viral Radar Timer (Daily 7:30 AM PT)
+Requires=social-daily-radar.service
+
+[Timer]
+OnCalendar=*-*-* 07:30:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

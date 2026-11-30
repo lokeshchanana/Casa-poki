@@ -1,9 +1,13 @@
 """
-Social Media Team SQLite Persistence Layer
-========================================
-Stores research briefs, media assets (avatars + Google Photos), post approval
-queue items, analytics metrics, adaptive posting cadence rules, and OAuth tokens
-inside Casa-poki's shared `agent_system.db`.
+Social Media Team v2 SQLite Persistence Layer
+=============================================
+Stores:
+  - social_research_briefs (7-source WA + viral IG/TikTok/Reddit intel with urgency score)
+  - social_media_assets (2D vector avatars + Loki/Poki Google Photos with subject_tag & approval_status)
+  - social_posts (archetype, critic_score, critic_json, sources_json, gdrive_export_url, Postiz sync)
+  - social_feedback_memory (Episodic memory: owner rejection reasons, edit diffs & preferences)
+  - social_analytics & social_cadence_rules
+  - social_oauth_tokens
 """
 
 import json
@@ -29,14 +33,20 @@ def _now_iso() -> str:
     return datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
 
 
+def _ensure_column(c: sqlite3.Connection, table: str, col: str, ddl: str) -> None:
+    cols = [r["name"] for r in c.execute(f"PRAGMA table_info({table})").fetchall()]
+    if col not in cols:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+
+
 def init_social_db() -> None:
-    """Create all social media tables if they don't exist and seed defaults."""
+    """Create/migrate all social media v2 tables and seed defaults."""
     with _conn() as c:
         c.executescript(
             """
             CREATE TABLE IF NOT EXISTS social_research_briefs (
                 id TEXT PRIMARY KEY,
-                brief_type TEXT NOT NULL,          -- 'market_update' | 'viral_format' | 'hybrid'
+                brief_type TEXT NOT NULL,
                 region TEXT DEFAULT 'Greater Seattle, WA',
                 title TEXT NOT NULL,
                 hook TEXT,
@@ -44,19 +54,23 @@ def init_social_db() -> None:
                 viral_beat_sheet_json TEXT DEFAULT '[]',
                 sources_json TEXT DEFAULT '[]',
                 summary TEXT,
+                urgency_score REAL DEFAULT 7.5,
+                source_channel TEXT DEFAULT 'multi_source',
+                framework TEXT DEFAULT 'Value-Stack',
                 created_by TEXT DEFAULT 'social_scout',
                 created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS social_media_assets (
                 id TEXT PRIMARY KEY,
-                asset_type TEXT NOT NULL,          -- 'avatar' | 'photo' | 'upload'
+                asset_type TEXT NOT NULL,
                 title TEXT NOT NULL,
                 file_path TEXT NOT NULL UNIQUE,
                 graded_path TEXT,
                 pose_or_tags TEXT DEFAULT '',
-                source TEXT DEFAULT 'local',       -- 'antigravity' | 'google_photos' | 'upload' | 'seed'
-                approval_status TEXT DEFAULT 'PENDING_REVIEW', -- 'MASTER' | 'APPROVED' | 'PENDING_REVIEW' | 'REJECTED'
+                subject_tag TEXT DEFAULT 'loki',
+                source TEXT DEFAULT 'local',
+                approval_status TEXT DEFAULT 'PENDING_REVIEW',
                 usage_count INTEGER DEFAULT 0,
                 avg_engagement REAL DEFAULT 0.0,
                 created_at TEXT NOT NULL
@@ -65,9 +79,10 @@ def init_social_db() -> None:
             CREATE TABLE IF NOT EXISTS social_posts (
                 id TEXT PRIMARY KEY,
                 campaign_id TEXT,
-                platform TEXT NOT NULL,            -- 'instagram_post' | 'instagram_carousel' | 'instagram_reel' | 'instagram_story' | 'facebook' | 'tiktok' | 'twitter'
+                platform TEXT NOT NULL,
+                archetype TEXT DEFAULT 'viral_carousel',
                 pillar TEXT DEFAULT 'market_update',
-                visual_mode TEXT DEFAULT 'animated_avatar', -- 'animated_avatar' | 'real_photo' | 'hybrid'
+                visual_mode TEXT DEFAULT 'animated_avatar',
                 title TEXT NOT NULL,
                 hook TEXT,
                 storyline TEXT,
@@ -76,15 +91,30 @@ def init_social_db() -> None:
                 script_text TEXT DEFAULT '',
                 media_paths_json TEXT DEFAULT '[]',
                 asset_ids_json TEXT DEFAULT '[]',
-                status TEXT DEFAULT 'PENDING_APPROVAL', -- 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'SCHEDULED_POSTIZ' | 'PUBLISHED' | 'REVISION_REQUESTED' | 'REJECTED'
+                status TEXT DEFAULT 'PENDING_APPROVAL',
                 scheduled_for TEXT,
                 postiz_post_id TEXT,
                 postiz_integration_id TEXT,
+                gdrive_export_url TEXT DEFAULT '',
                 compliance_json TEXT DEFAULT '{}',
+                critic_score REAL DEFAULT 0.0,
+                critic_json TEXT DEFAULT '{}',
+                sources_json TEXT DEFAULT '[]',
                 revision_notes TEXT DEFAULT '',
                 created_by TEXT DEFAULT 'content_producer',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS social_feedback_memory (
+                id TEXT PRIMARY KEY,
+                post_id TEXT,
+                feedback_type TEXT NOT NULL,       -- 'rejection' | 'caption_edit' | 'revision' | 'approval_win'
+                reason_tag TEXT DEFAULT '',
+                lesson TEXT NOT NULL,
+                platform TEXT DEFAULT '',
+                archetype TEXT DEFAULT '',
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS social_analytics (
@@ -109,8 +139,8 @@ def init_social_db() -> None:
             CREATE TABLE IF NOT EXISTS social_cadence_rules (
                 id TEXT PRIMARY KEY,
                 platform TEXT NOT NULL,
-                day_of_week TEXT NOT NULL,         -- 'Mon'..'Sun'
-                time_pt TEXT NOT NULL,             -- '08:30', '12:00', etc.
+                day_of_week TEXT NOT NULL,
+                time_pt TEXT NOT NULL,
                 pillar TEXT NOT NULL,
                 recommended_format TEXT NOT NULL,
                 preferred_visual_mode TEXT NOT NULL,
@@ -129,13 +159,20 @@ def init_social_db() -> None:
             );
             """
         )
-        # Safe migration for existing DBs missing approval_status
-        cols = [r["name"] for r in c.execute("PRAGMA table_info(social_media_assets)").fetchall()]
-        if "approval_status" not in cols:
-            c.execute("ALTER TABLE social_media_assets ADD COLUMN approval_status TEXT DEFAULT 'PENDING_REVIEW'")
+        # Safe forward migrations for existing databases
+        _ensure_column(c, "social_research_briefs", "urgency_score", "REAL DEFAULT 7.5")
+        _ensure_column(c, "social_research_briefs", "source_channel", "TEXT DEFAULT 'multi_source'")
+        _ensure_column(c, "social_research_briefs", "framework", "TEXT DEFAULT 'Value-Stack'")
+        _ensure_column(c, "social_media_assets", "approval_status", "TEXT DEFAULT 'PENDING_REVIEW'")
+        _ensure_column(c, "social_media_assets", "subject_tag", "TEXT DEFAULT 'loki'")
+        _ensure_column(c, "social_posts", "archetype", "TEXT DEFAULT 'viral_carousel'")
+        _ensure_column(c, "social_posts", "gdrive_export_url", "TEXT DEFAULT ''")
+        _ensure_column(c, "social_posts", "critic_score", "REAL DEFAULT 0.0")
+        _ensure_column(c, "social_posts", "critic_json", "TEXT DEFAULT '{}'")
+        _ensure_column(c, "social_posts", "sources_json", "TEXT DEFAULT '[]'")
+
         # Prune DB asset rows whose backing files were removed
-        rows = c.execute("SELECT id, file_path FROM social_media_assets").fetchall()
-        for r in rows:
+        for r in c.execute("SELECT id, file_path FROM social_media_assets").fetchall():
             if not os.path.exists(r["file_path"]):
                 c.execute("DELETE FROM social_media_assets WHERE id = ?", (r["id"],))
     _seed_existing_assets()
@@ -143,7 +180,6 @@ def init_social_db() -> None:
 
 
 def _seed_existing_assets() -> None:
-    """Register any avatars/photos already on disk under /tank/social."""
     now = _now_iso()
     avatar_dir = os.path.join(SOCIAL_DIR, "avatars")
     photo_dir = os.path.join(SOCIAL_DIR, "photos")
@@ -154,42 +190,44 @@ def _seed_existing_assets() -> None:
                 full = os.path.join(avatar_dir, fn)
                 pose = os.path.splitext(fn)[0].replace("loki_avatar_", "").replace("loki_vec_", "").replace("_", " ").title()
                 st = "MASTER" if "master" in fn.lower() else "PENDING_REVIEW"
-                entries.append(("avatar", f"Loki Avatar — {pose}", full, pose.lower(), "antigravity", st))
+                entries.append(("avatar", f"Loki Avatar — {pose}", full, pose.lower(), "avatar", "antigravity", st))
     if os.path.isdir(photo_dir):
         for fn in sorted(os.listdir(photo_dir)):
             if fn.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
                 full = os.path.join(photo_dir, fn)
+                low = fn.lower()
+                subj = "poki" if "poki" in low else ("loki_and_poki" if "both" in low else "loki")
                 label = os.path.splitext(fn)[0].replace("_", " ").replace("-", " ").title()
-                entries.append(("photo", label, full, "portrait,loki,personal", "seed", "APPROVED"))
+                entries.append(("photo", label, full, f"personal,{subj}", subj, "seed", "APPROVED"))
 
     if not entries:
         return
     with _conn() as c:
-        for asset_type, title, fpath, tags, src, st in entries:
+        for asset_type, title, fpath, tags, subj, src, st in entries:
             c.execute(
                 """
                 INSERT OR IGNORE INTO social_media_assets
-                (id, asset_type, title, file_path, pose_or_tags, source, approval_status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (id, asset_type, title, file_path, pose_or_tags, subject_tag, source, approval_status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (f"ast_{uuid.uuid4().hex[:10]}", asset_type, title, fpath, tags, src, st, now),
+                (f"ast_{uuid.uuid4().hex[:10]}", asset_type, title, fpath, tags, subj, src, st, now),
             )
 
 
 def _seed_default_cadence() -> None:
-    """Seed baseline Pacific Time static-image cadence rules (zero AI audio)."""
     with _conn() as c:
         count = c.execute("SELECT COUNT(*) FROM social_cadence_rules").fetchone()[0]
         if count > 0:
             return
         now = _now_iso()
         baseline = [
-            ("instagram_carousel", "Mon", "08:30", "buyer_seller_tip", "4:5 Editorial Ivory Carousel (Static)", "animated_avatar", 0.78, "Start-of-week educational carousels earn strong bookmark & save rates."),
-            ("market_infographic", "Tue", "12:00", "market_update", "9:16 WA Market Infographic Poster (Static)", "animated_avatar", 0.82, "Clean visual stat cards + vector Loki outperform text-heavy updates."),
-            ("instagram_story", "Wed", "16:30", "personal_story", "9:16 Interactive Poll Story Card (Static)", "real_photo", 0.75, "Authentic field photos keep Story replies warm without audio."),
-            ("instagram_post", "Thu", "17:30", "property_walkthrough", "4:5 Puget Sound Spotlight Graphic (Static)", "real_photo", 0.77, "Evening commute window captures local home-browsers."),
-            ("facebook", "Sat", "10:30", "open_house", "1.91:1 Community Update Card (Static)", "hybrid", 0.73, "Weekend local community traffic peaks mid-morning."),
-            ("twitter", "Wed", "08:00", "market_update", "16:9 Data Card + Concise Take (Static)", "animated_avatar", 0.74, "Morning PNW tech & finance audience engages with crisp data graphics."),
+            ("instagram_carousel", "Mon", "08:30", "local_math", "4:5 High-Save Value-Stack Carousel", "animated_avatar", 0.84, "Local Puget Sound payment/closing math drives highest saves."),
+            ("market_infographic", "Tue", "12:00", "market_update", "4:5 / 9:16 Live WA Data-Story Infographic", "animated_avatar", 0.86, "Dated King/Pierce/Snohomish charts + transparent Vector Loki."),
+            ("gbp_post", "Wed", "09:00", "local_seo_gbp", "4:3 Google Business Profile Drop (Google Drive)", "real_photo", 0.82, "Weekly hyper-local WA city update exported to Drive for Gemini Web."),
+            ("instagram_story", "Wed", "16:30", "loki_and_poki", "9:16 Loki & Poki Polaroid Story + Poll", "real_photo", 0.80, "Authentic Loki & Poki field photos drive warm Story DMs."),
+            ("instagram_post", "Thu", "17:30", "neighborhood_tradeoff", "4:5 Editorial Photo / Neighborhood Comparison", "real_photo", 0.83, "Evening commute window maximizes partner DM shares (Sends/Reach)."),
+            ("twitter", "Fri", "08:30", "data_vs_headlines", "16:9 Native Notes / Contrarian Local Take", "animated_avatar", 0.78, "Sharp sourced Puget Sound data debunking national housing noise."),
+            ("facebook", "Sat", "10:30", "buyer_protection", "1.91:1 Community Playbook / Open House Card", "real_photo", 0.76, "Saturday local homeowner traffic peaks mid-morning."),
         ]
         for plat, dow, tpt, pil, fmt, vmode, conf, rat in baseline:
             c.execute(
@@ -215,6 +253,9 @@ def save_research_brief(
     viral_beat_sheet: Optional[List[Dict[str, Any]]] = None,
     sources: Optional[List[str]] = None,
     summary: str = "",
+    urgency_score: float = 7.5,
+    source_channel: str = "multi_source",
+    framework: str = "Value-Stack",
     created_by: str = "social_scout",
 ) -> Dict[str, Any]:
     bid = f"brf_{uuid.uuid4().hex[:10]}"
@@ -223,24 +264,24 @@ def save_research_brief(
         c.execute(
             """
             INSERT INTO social_research_briefs
-            (id, brief_type, region, title, hook, data_points_json, viral_beat_sheet_json, sources_json, summary, created_by, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, brief_type, region, title, hook, data_points_json, viral_beat_sheet_json,
+             sources_json, summary, urgency_score, source_channel, framework, created_by, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                bid,
-                brief_type,
-                region,
-                title,
-                hook,
+                bid, brief_type, region, title, hook,
                 json.dumps(data_points or []),
                 json.dumps(viral_beat_sheet or []),
                 json.dumps(sources or []),
-                summary,
-                created_by,
-                now,
+                summary, float(urgency_score), source_channel, framework, created_by, now,
             ),
         )
-    return {"id": bid, "brief_type": brief_type, "region": region, "title": title, "hook": hook, "created_at": now}
+    return {
+        "id": bid, "brief_type": brief_type, "region": region, "title": title,
+        "hook": hook, "urgency_score": urgency_score, "source_channel": source_channel,
+        "framework": framework, "data_points": data_points or [], "sources": sources or [],
+        "summary": summary, "created_at": now,
+    }
 
 
 def list_research_briefs(limit: int = 20) -> List[Dict[str, Any]]:
@@ -259,7 +300,7 @@ def list_research_briefs(limit: int = 20) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Media Assets (Avatars & Photos)
+# Media Assets (Avatars + Loki & Poki Photos)
 # ---------------------------------------------------------------------------
 
 def register_media_asset(
@@ -269,38 +310,47 @@ def register_media_asset(
     pose_or_tags: str = "",
     source: str = "local",
     graded_path: Optional[str] = None,
+    subject_tag: str = "loki",
+    approval_status: Optional[str] = None,
 ) -> Dict[str, Any]:
     now = _now_iso()
+    default_st = approval_status or ("APPROVED" if asset_type != "avatar" else "PENDING_REVIEW")
     with _conn() as c:
         existing = c.execute("SELECT * FROM social_media_assets WHERE file_path = ?", (file_path,)).fetchone()
         if existing:
             c.execute(
-                "UPDATE social_media_assets SET title=?, pose_or_tags=?, graded_path=COALESCE(?, graded_path) WHERE id=?",
-                (title, pose_or_tags, graded_path, existing["id"]),
+                "UPDATE social_media_assets SET title=?, pose_or_tags=?, subject_tag=?, graded_path=COALESCE(?, graded_path) WHERE id=?",
+                (title, pose_or_tags, subject_tag, graded_path, existing["id"]),
             )
             return dict(c.execute("SELECT * FROM social_media_assets WHERE id = ?", (existing["id"],)).fetchone())
         aid = f"ast_{uuid.uuid4().hex[:10]}"
         c.execute(
             """
             INSERT INTO social_media_assets
-            (id, asset_type, title, file_path, graded_path, pose_or_tags, source, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (id, asset_type, title, file_path, graded_path, pose_or_tags, subject_tag, source, approval_status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (aid, asset_type, title, file_path, graded_path, pose_or_tags, source, now),
+            (aid, asset_type, title, file_path, graded_path, pose_or_tags, subject_tag, source, default_st, now),
         )
-    return {"id": aid, "asset_type": asset_type, "title": title, "file_path": file_path, "source": source, "created_at": now}
+    return {
+        "id": aid, "asset_type": asset_type, "title": title, "file_path": file_path,
+        "subject_tag": subject_tag, "source": source, "approval_status": default_st, "created_at": now,
+    }
 
 
-def list_media_assets(asset_type: Optional[str] = None) -> List[Dict[str, Any]]:
+def list_media_assets(asset_type: Optional[str] = None, subject_tag: Optional[str] = None) -> List[Dict[str, Any]]:
     _seed_existing_assets()
     with _conn() as c:
-        if asset_type:
-            rows = c.execute(
-                "SELECT * FROM social_media_assets WHERE asset_type = ? ORDER BY created_at DESC",
-                (asset_type,),
-            ).fetchall()
-        else:
-            rows = c.execute("SELECT * FROM social_media_assets ORDER BY asset_type ASC, created_at DESC").fetchall()
+        query = "SELECT * FROM social_media_assets WHERE 1=1"
+        params: List[Any] = []
+        if asset_type and asset_type != "all":
+            query += " AND asset_type = ?"
+            params.append(asset_type)
+        if subject_tag and subject_tag != "all":
+            query += " AND subject_tag = ?"
+            params.append(subject_tag)
+        query += " ORDER BY asset_type ASC, created_at DESC"
+        rows = c.execute(query, params).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -310,14 +360,17 @@ def get_media_asset(asset_id: str) -> Optional[Dict[str, Any]]:
     return dict(r) if r else None
 
 
-def update_media_asset_status(asset_id: str, approval_status: str) -> Optional[Dict[str, Any]]:
+def update_media_asset_status(asset_id: str, approval_status: str, subject_tag: Optional[str] = None) -> Optional[Dict[str, Any]]:
     allowed = {"MASTER", "APPROVED", "PENDING_REVIEW", "REJECTED"}
     if approval_status not in allowed:
         raise ValueError(f"Invalid approval_status: {approval_status}")
     with _conn() as c:
         if approval_status == "MASTER":
             c.execute("UPDATE social_media_assets SET approval_status = 'APPROVED' WHERE asset_type = 'avatar' AND approval_status = 'MASTER'")
-        c.execute("UPDATE social_media_assets SET approval_status = ? WHERE id = ?", (approval_status, asset_id))
+        if subject_tag:
+            c.execute("UPDATE social_media_assets SET approval_status = ?, subject_tag = ? WHERE id = ?", (approval_status, subject_tag, asset_id))
+        else:
+            c.execute("UPDATE social_media_assets SET approval_status = ? WHERE id = ?", (approval_status, asset_id))
     return get_media_asset(asset_id)
 
 
@@ -326,31 +379,48 @@ def delete_media_asset(asset_id: str, remove_file: bool = True) -> bool:
     if not asset:
         return False
     fpath = asset.get("file_path") or ""
-    if remove_file and fpath and os.path.exists(fpath):
-        # Never delete the protected reference inside avatar_refs
-        if "/avatar_refs/" not in fpath:
-            try:
-                os.remove(fpath)
-            except Exception:
-                pass
+    if remove_file and fpath and os.path.exists(fpath) and "/avatar_refs/" not in fpath:
+        try:
+            os.remove(fpath)
+        except Exception:
+            pass
     with _conn() as c:
         c.execute("DELETE FROM social_media_assets WHERE id = ?", (asset_id,))
     return True
 
 
-def delete_social_post(post_id: str) -> bool:
-    post = get_social_post(post_id)
-    if not post:
-        return False
-    for mp in post.get("media_paths", []):
-        if mp and os.path.exists(mp) and "/renders/" in mp:
-            try:
-                os.remove(mp)
-            except Exception:
-                pass
+# ---------------------------------------------------------------------------
+# Episodic Feedback Memory (Self-Improvement Loop)
+# ---------------------------------------------------------------------------
+
+def record_feedback_memory(
+    feedback_type: str,
+    lesson: str,
+    post_id: str = "",
+    reason_tag: str = "",
+    platform: str = "",
+    archetype: str = "",
+) -> Dict[str, Any]:
+    fid = f"fbm_{uuid.uuid4().hex[:10]}"
+    now = _now_iso()
     with _conn() as c:
-        c.execute("DELETE FROM social_posts WHERE id = ?", (post_id,))
-    return True
+        c.execute(
+            """
+            INSERT INTO social_feedback_memory
+            (id, post_id, feedback_type, reason_tag, lesson, platform, archetype, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (fid, post_id, feedback_type, reason_tag, lesson, platform, archetype, now),
+        )
+    return {"id": fid, "feedback_type": feedback_type, "reason_tag": reason_tag, "lesson": lesson, "created_at": now}
+
+
+def list_feedback_memory(limit: int = 12) -> List[Dict[str, Any]]:
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT * FROM social_feedback_memory ORDER BY created_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -361,6 +431,7 @@ def create_social_post(
     platform: str,
     title: str,
     caption: str,
+    archetype: str = "viral_carousel",
     pillar: str = "market_update",
     visual_mode: str = "animated_avatar",
     hook: str = "",
@@ -372,6 +443,9 @@ def create_social_post(
     status: str = "PENDING_APPROVAL",
     scheduled_for: Optional[str] = None,
     compliance: Optional[Dict[str, Any]] = None,
+    critic_score: float = 0.0,
+    critic_report: Optional[Dict[str, Any]] = None,
+    sources: Optional[List[str]] = None,
     campaign_id: Optional[str] = None,
     created_by: str = "content_producer",
 ) -> Dict[str, Any]:
@@ -381,15 +455,16 @@ def create_social_post(
         c.execute(
             """
             INSERT INTO social_posts
-            (id, campaign_id, platform, pillar, visual_mode, title, hook, storyline, caption,
+            (id, campaign_id, platform, archetype, pillar, visual_mode, title, hook, storyline, caption,
              hashtags, script_text, media_paths_json, asset_ids_json, status, scheduled_for,
-             compliance_json, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             compliance_json, critic_score, critic_json, sources_json, created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 pid,
                 campaign_id or f"cmp_{uuid.uuid4().hex[:8]}",
                 platform,
+                archetype,
                 pillar,
                 visual_mode,
                 title,
@@ -403,6 +478,9 @@ def create_social_post(
                 status,
                 scheduled_for,
                 json.dumps(compliance or {}),
+                float(critic_score),
+                json.dumps(critic_report or {}),
+                json.dumps(sources or []),
                 created_by,
                 now,
                 now,
@@ -422,6 +500,8 @@ def get_social_post(post_id: str) -> Optional[Dict[str, Any]]:
     d["media_paths"] = json.loads(d.pop("media_paths_json", "[]") or "[]")
     d["asset_ids"] = json.loads(d.pop("asset_ids_json", "[]") or "[]")
     d["compliance"] = json.loads(d.pop("compliance_json", "{}") or "{}")
+    d["critic"] = json.loads(d.pop("critic_json", "{}") or "{}")
+    d["sources"] = json.loads(d.pop("sources_json", "[]") or "[]")
     return d
 
 
@@ -440,6 +520,8 @@ def list_social_posts(status: Optional[str] = None, limit: int = 50) -> List[Dic
         d["media_paths"] = json.loads(d.pop("media_paths_json", "[]") or "[]")
         d["asset_ids"] = json.loads(d.pop("asset_ids_json", "[]") or "[]")
         d["compliance"] = json.loads(d.pop("compliance_json", "{}") or "{}")
+        d["critic"] = json.loads(d.pop("critic_json", "{}") or "{}")
+        d["sources"] = json.loads(d.pop("sources_json", "[]") or "[]")
         out.append(d)
     return out
 
@@ -448,7 +530,8 @@ def update_social_post(post_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
     allowed = {
         "caption", "hashtags", "title", "hook", "storyline", "status",
         "scheduled_for", "postiz_post_id", "postiz_integration_id",
-        "revision_notes", "compliance_json", "media_paths_json",
+        "gdrive_export_url", "revision_notes", "compliance_json",
+        "media_paths_json", "critic_score", "critic_json", "archetype",
     }
     updates = {k: v for k, v in fields.items() if k in allowed}
     if not updates:
@@ -459,6 +542,21 @@ def update_social_post(post_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
     with _conn() as c:
         c.execute(f"UPDATE social_posts SET {cols} WHERE id = ?", vals)
     return get_social_post(post_id)
+
+
+def delete_social_post(post_id: str) -> bool:
+    post = get_social_post(post_id)
+    if not post:
+        return False
+    for mp in post.get("media_paths", []):
+        if mp and os.path.exists(mp) and "/renders/" in mp:
+            try:
+                os.remove(mp)
+            except Exception:
+                pass
+    with _conn() as c:
+        c.execute("DELETE FROM social_posts WHERE id = ?", (post_id,))
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -480,7 +578,7 @@ def record_analytics_metric(
     published_at: Optional[str] = None,
     raw: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    score = round((likes * 1.0) + (comments * 3.0) + (shares * 4.0) + (saves * 5.0), 2)
+    score = round((likes * 1.0) + (comments * 3.0) + (shares * 5.0) + (saves * 5.0), 2)
     aid = f"anl_{uuid.uuid4().hex[:10]}"
     now = _now_iso()
     with _conn() as c:
@@ -522,12 +620,13 @@ def get_analytics_summary() -> Dict[str, Any]:
 
     for it in items:
         for bucket, key in [(by_platform, it["platform"]), (by_visual, it["visual_mode"]), (by_pillar, it["pillar"])]:
-            b = bucket.setdefault(key, {"count": 0, "total_score": 0.0, "impressions": 0, "likes": 0, "saves": 0})
+            b = bucket.setdefault(key, {"count": 0, "total_score": 0.0, "impressions": 0, "likes": 0, "saves": 0, "shares": 0})
             b["count"] += 1
             b["total_score"] += float(it["engagement_score"] or 0)
             b["impressions"] += int(it["impressions"] or 0)
             b["likes"] += int(it["likes"] or 0)
             b["saves"] += int(it["saves"] or 0)
+            b["shares"] += int(it["shares"] or 0)
 
     for bucket in (by_platform, by_visual, by_pillar):
         for k, b in bucket.items():
@@ -561,23 +660,13 @@ def replace_cadence_rules(rules: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 """,
                 (
                     f"cad_{uuid.uuid4().hex[:8]}",
-                    r["platform"],
-                    r["day_of_week"],
-                    r["time_pt"],
-                    r["pillar"],
-                    r["recommended_format"],
-                    r["preferred_visual_mode"],
-                    float(r.get("confidence", 0.75)),
-                    r.get("rationale", ""),
-                    now,
+                    r["platform"], r["day_of_week"], r["time_pt"], r["pillar"],
+                    r["recommended_format"], r["preferred_visual_mode"],
+                    float(r.get("confidence", 0.78)), r.get("rationale", ""), now,
                 ),
             )
     return list_cadence_rules()
 
-
-# ---------------------------------------------------------------------------
-# OAuth Token Persistence (Google Photos Picker)
-# ---------------------------------------------------------------------------
 
 def save_oauth_token(provider: str, access_token: str, refresh_token: str = "", expires_at: str = "", scope: str = "") -> None:
     now = _now_iso()

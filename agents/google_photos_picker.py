@@ -174,6 +174,79 @@ async def poll_and_import_session(session_id: str) -> Dict[str, Any]:
                 file_path=fpath,
                 pose_or_tags="google_photos,personal,loki",
                 source="google_photos",
+                subject_tag="loki",
             )
             imported.append(asset)
         return {"ok": True, "ready": True, "imported": imported}
+
+
+async def import_shared_album(
+    album_url: str,
+    subject_tag: str = "loki_and_poki",
+    max_photos: int = 15,
+) -> Dict[str, Any]:
+    """
+    Zero-OAuth 5-second importer for public Google Photos shared album links
+    (e.g., https://photos.app.goo.gl/... or https://photos.google.com/share/...).
+    Extracts full-res lh3.googleusercontent.com/pw/ image URLs, downloads &
+    deduplicates into /tank/social/photos/, and catalogs them with subject_tag
+    (loki, poki, loki_and_poki, neighborhood, home).
+    """
+    import hashlib
+    import re
+
+    url = (album_url or "").strip()
+    if not url.startswith(("https://photos.app.goo.gl/", "https://photos.google.com/")):
+        return {"ok": False, "error": "Please provide a valid Google Photos share link (photos.app.goo.gl or photos.google.com)."}
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+    try:
+        async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+            resp = await client.get(url, headers=headers)
+            resp.raise_for_status()
+            html = resp.text
+
+            # Google Photos shared album pages embed high-res media URLs on lh3.googleusercontent.com/pw/...
+            matches = re.findall(r'https://lh3\.googleusercontent\.com/pw/[A-Za-z0-9_\-]+', html)
+            unique_urls = list(dict.fromkeys(matches))[:max_photos]
+            if not unique_urls:
+                return {
+                    "ok": False,
+                    "error": "No images found in that shared link. Make sure Link Sharing is enabled on the Google Photos album.",
+                }
+
+            photo_dir = os.path.join(SOCIAL_DIR, "photos")
+            os.makedirs(photo_dir, exist_ok=True)
+            imported: List[Dict[str, Any]] = []
+
+            for idx, base_u in enumerate(unique_urls):
+                dl_url = f"{base_u}=w1600"
+                img_r = await client.get(dl_url, headers=headers)
+                if img_r.status_code != 200 or len(img_r.content) < 5000:
+                    continue
+                ctype = (img_r.headers.get("content-type") or "").lower()
+                if "image/" not in ctype:
+                    continue
+                ext = ".png" if "png" in ctype else (".webp" if "webp" in ctype else ".jpg")
+                hsh = hashlib.sha256(img_r.content).hexdigest()[:12]
+                fname = f"gphoto_{subject_tag}_{hsh}{ext}"
+                fpath = os.path.join(photo_dir, fname)
+                if not os.path.exists(fpath):
+                    with open(fpath, "wb") as f:
+                        f.write(img_r.content)
+                pretty_subj = subject_tag.replace("_", " ").title()
+                asset = register_media_asset(
+                    asset_type="photo",
+                    title=f"{pretty_subj} Photo #{idx + 1}",
+                    file_path=fpath,
+                    pose_or_tags=f"google_photos,shared_album,{subject_tag}",
+                    source="google_photos_album",
+                    subject_tag=subject_tag,
+                    approval_status="APPROVED",
+                )
+                imported.append(asset)
+            return {"ok": True, "imported_count": len(imported), "imported": imported}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}

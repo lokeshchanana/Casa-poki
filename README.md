@@ -175,8 +175,10 @@ Casa-poki relies on native, block-level ZFS replication to a dedicated secondary
 - **`ai/n8n`** (`ai/n8n/`):
   - Advanced node-based workflow automation engine connecting CRM instances, marketing platforms, and AI APIs.
 - **`agents`** (`agents/`):
-  - Autonomous Multi-Agent Hub featuring 7 specialist personas (Manager, IT, Auditor, Intake, Finance, Marketing, CMA).
-  - Equipped with embedded `sqlite-vec` vector memory engine and FastEmbed (`BAAI/bge-small-en-v1.5`) for semantic knowledge retrieval, autonomous inter-agent delegation, and continuous learning.
+  - Autonomous Multi-Agent Hub (`agent-hub:8094`) featuring 13 specialist personas including the **Social Media Team v2 Wing** (Devon Brooks 7-source viral/WA intel, Maya Reyes doctrine copywriter, Audrey Chen adversarial anti-slop critic, Nadia Kapoor 2D flat-vector avatar & Loki/Poki Google Photos curator, Leo Bennett headless Chromium HTML5/CSS3 studio, and Priya Nair dual-cadence ops & GBP Google Drive exporter).
+  - Equipped with embedded `sqlite-vec` vector memory, episodic `social_feedback_memory`, atomic zero-spend Tavily/Brave search caps, Playwright/Chromium visual rendering, and dual-cadence systemd timers (`social-weekly-autopilot.timer` Sundays 5:00 PM PT & `social-daily-radar.timer` Daily 7:30 AM PT).
+- **`postiz`** (`postiz/`):
+  - Self-hosted social media scheduler & analytics engine hosted at `https://postiz.lokeshchanana.com` (`postiz:4007`, PostgreSQL, Redis, Temporal) paired with `checkin-app` Social Studio (`https://checkin.lokeshchanana.com/?tab=social`) under a strict human-in-the-loop approval gate (plus automated Google Business Profile Drive export to `Casa-Poki GBP Ready To Post` for Gemini Web).
 - **`ollama`** (`ollama/`):
   - Local GPU/CPU neural network inference server hosting private language models for CRM categorization and extraction.
 
