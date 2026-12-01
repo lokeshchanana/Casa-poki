@@ -67,7 +67,7 @@ def lint_social_draft(
         if re.search(pat, full_text, flags=re.IGNORECASE):
             hard_issues.append("Potential Federal Fair Housing Act phrasing violation.")
 
-    if "real broker" not in caption.lower():
+    if platform != "twitter" and "real broker" not in caption.lower():
         warnings.append("WA RCW 18.85: Add 'Real Broker LLC' to caption.")
 
     for idx, sl in enumerate(slides):
@@ -181,6 +181,8 @@ def auto_clean_caption(caption: str, platform: str = "") -> str:
         cleaned = re.sub(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", "lokeshchanana.com", cleaned)
     cleaned = re.sub(r"\.\s*\.", ".", cleaned)
     cleaned = re.sub(r" {2,}", " ", cleaned).strip()
-    if "real broker" not in cleaned.lower():
+    if platform == "twitter":
+        cleaned = re.sub(r"\n*Lokesh Chanana \(Loki\)\s*\|\s*Real Broker LLC\s*$", "", cleaned, flags=re.IGNORECASE).strip()
+    elif "real broker" not in cleaned.lower():
         cleaned = f"{cleaned}\n\nLokesh Chanana (Loki) | Real Broker LLC"
     return cleaned

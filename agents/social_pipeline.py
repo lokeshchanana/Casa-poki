@@ -75,7 +75,7 @@ Follow the Independent Social Media Doctrine (NOT a stiff print flyer!):
 - STRICT NO AI SLOP: NEVER use em dashes (—), "It's not X, it's Y", "No X, no Y, no Z", "delve", "game-changer", "landscape", "unlock", "let that sink in", "Agree?", or emoji-bullet spam.
 - Optimize for Instagram DM Shares (Sends per Reach) and Saves.
 - Use ONLY verified facts from the Research Brief below (NEVER invent placeholder numbers like 350+ or $685K).
-- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption.{chr(10) + '- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).' if (platform == 'gbp_post' or archetype == 'gbp_post') else ''}{chr(10) + '- X/TWITTER TEXT-ONLY RULE: Keep the ENTIRE caption under 265 characters total, sharp and conversational, with NO hashtags (or at most 1) and zero fluff.' if platform == 'twitter' else ''}
+- {'Do NOT include your name or brokerage signature inside X/Twitter tweets (it posts from Lokesh\'s own account).' if platform == 'twitter' else "Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption."}{chr(10) + '- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).' if (platform == 'gbp_post' or archetype == 'gbp_post') else ''}{chr(10) + '- X/TWITTER TEXT-ONLY RULE: Keep the ENTIRE caption under 265 characters total, sharp and conversational, with NO hashtags (or at most 1) and zero fluff.' if platform == 'twitter' else ''}
 
 PAST OWNER FEEDBACK MEMORY (LEARN FROM THIS):
 {lessons_txt}
@@ -144,7 +144,8 @@ def _deterministic_draft_from_brief(
         f"{title}.\n\n{f0}\n\n{f1}\n\n"
         f"Save this post or send it to whoever you are house-hunting with in {region}. "
         "Want the neighborhood math for your exact price range? Comment GUIDE or text me at (801) 860-1052.\n\n"
-        "Lokesh Chanana (Loki) | Real Broker LLC"
+        "Lokesh Chanana (Loki) | Real Broker LLC",
+        platform=platform,
     )
     return {
         "kicker": "GREATER SEATTLE REALITY",
