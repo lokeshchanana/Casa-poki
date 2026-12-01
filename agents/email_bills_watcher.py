@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import re
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -739,28 +740,42 @@ async def scan_and_ingest_email_bills(
     try:
         mail = imaplib.IMAP4_SSL(IMAP_SERVER, IMAP_PORT)
         mail.login(IMAP_USER, IMAP_PASSWORD)
-        mail.select("INBOX")
     except Exception as login_err:
         logger.error(f"Failed to connect to IMAP as {IMAP_USER}: {login_err}")
         return {"ok": False, "error": f"IMAP login failure: {login_err}", "new_bills": [], "already_processed": []}
 
-    search_queries = [
-        '(TO "billing@lokeshchanana.com")',
-        '(OR (SUBJECT "statement") (OR (SUBJECT "invoice") (OR (SUBJECT "dues") (OR (SUBJECT "bill") (OR (SUBJECT "subscription") (OR (FROM "ebill") (FROM "billing")))))))',
-        "UNSEEN",
+    folder_queries = [
+        ("INBOX", [
+            f'(TO "{BILLING_ALIAS}")',
+            '(OR (SUBJECT "statement") (OR (SUBJECT "invoice") (OR (SUBJECT "dues") (OR (SUBJECT "bill") (OR (SUBJECT "subscription") (OR (FROM "ebill") (FROM "billing")))))))',
+            "UNSEEN",
+        ]),
+        ('"[Gmail]/All Mail"', [
+            f'(TO "{BILLING_ALIAS}")',
+        ]),
     ]
 
-    matched_ids_set = set()
-    for q in search_queries:
+    candidate_pairs: List[Tuple[str, bytes]] = []
+    for folder_name, queries in folder_queries:
         try:
-            st, data = mail.search(None, q)
-            if st == "OK" and data[0]:
-                for mid in data[0].split():
-                    matched_ids_set.add(mid)
-        except Exception as q_err:
-            logger.warning(f"IMAP search query error for '{q}': {q_err}")
+            sel_st, _ = mail.select(folder_name, readonly=True)
+            if sel_st != "OK":
+                continue
+        except Exception:
+            continue
+        folder_ids = set()
+        for q in queries:
+            try:
+                st, data = mail.search(None, q)
+                if st == "OK" and data[0]:
+                    for mid in data[0].split():
+                        folder_ids.add(mid)
+            except Exception as q_err:
+                logger.warning(f"IMAP search query error for '{q}' in {folder_name}: {q_err}")
+        for mid in sorted(list(folder_ids), key=lambda x: int(x)):
+            candidate_pairs.append((folder_name, mid))
 
-    if not matched_ids_set:
+    if not candidate_pairs:
         try:
             mail.close()
             mail.logout()
@@ -768,14 +783,12 @@ async def scan_and_ingest_email_bills(
             pass
         return {"ok": True, "account": IMAP_USER, "scanned_count": 0, "new_bills": [], "already_processed": []}
 
-    # Process chronologically (oldest first) so purchases are processed before returns!
-    sorted_ids = sorted(list(matched_ids_set), key=lambda x: int(x))
-    if limit is not None and limit < len(sorted_ids):
-        recent_ids = sorted_ids[-limit:]
+    if limit is not None and limit < len(candidate_pairs):
+        recent_pairs = candidate_pairs[-limit:]
     else:
-        recent_ids = sorted_ids
+        recent_pairs = candidate_pairs
 
-    logger.info(f"Targeted search identified {len(recent_ids)} candidate messages in {IMAP_USER}...")
+    logger.info(f"Targeted search identified {len(recent_pairs)} candidate messages in {IMAP_USER}...")
 
     new_bills: List[Dict[str, Any]] = []
     already_processed: List[Dict[str, Any]] = []
@@ -783,8 +796,13 @@ async def scan_and_ingest_email_bills(
     refunded_orders: List[Dict[str, Any]] = []
     skipped_transactions: List[str] = []
     errors: List[Dict[str, Any]] = []
+    seen_msg_ids = set()
+    active_folder = None
 
-    for mid in recent_ids:
+    for folder_name, mid in recent_pairs:
+        if folder_name != active_folder:
+            mail.select(folder_name, readonly=True)
+            active_folder = folder_name
         try:
             res_hdr, hdr_data = mail.fetch(mid, "(BODY.PEEK[HEADER.FIELDS (FROM TO DELIVERED-TO SUBJECT DATE MESSAGE-ID)])")
             if res_hdr != "OK" or not hdr_data:
@@ -803,6 +821,9 @@ async def scan_and_ingest_email_bills(
                     subject = _decode_header_str(h_msg.get("Subject", ""))
                     date_hdr = h_msg.get("Date", "")
                     break
+            if msg_id in seen_msg_ids:
+                continue
+            seen_msg_ids.add(msg_id)
 
             is_billing_alias = BILLING_ALIAS in to_hdr.lower() or BILLING_ALIAS in delivered_to.lower()
 
@@ -1185,7 +1206,7 @@ async def scan_and_ingest_email_bills(
     return {
         "ok": True,
         "account": IMAP_USER,
-        "scanned_count": len(recent_ids),
+        "scanned_count": len(recent_pairs),
         "newly_ingested_count": len(new_bills),
         "already_processed_count": len(already_processed),
         "refunded_net_zero_count": len(refunded_orders),
