@@ -69,13 +69,23 @@ def _build_maya_prompt(
     facts_txt = "\n".join(f"- {dp}" for dp in (brief.get("data_points") or [])[:5])
     sources_txt = "\n".join(f"- {s}" for s in (brief.get("sources") or [])[:4])
 
+    extra_rules = []
+    if platform == "twitter":
+        extra_rules.append("- Do NOT include your name or brokerage signature inside X/Twitter tweets (it posts from Lokesh's own account).")
+        extra_rules.append("- X/TWITTER TEXT-ONLY RULE: Keep the ENTIRE caption under 265 characters total, sharp and conversational, with NO hashtags (or at most 1) and zero fluff.")
+    else:
+        extra_rules.append("- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption.")
+    if platform == "gbp_post" or archetype == "gbp_post":
+        extra_rules.append("- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).")
+    extra_rules_txt = "\n".join(extra_rules)
+
     return f"""You are Maya Reyes, Creative Director & Brand Storyteller for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC (Greater Seattle / Puget Sound, WA).
 Follow the Independent Social Media Doctrine (NOT a stiff print flyer!):
 - Warm, sharp, neighborly Greater Seattle voice. Zero corporate jargon.
 - STRICT NO AI SLOP: NEVER use em dashes (—), "It's not X, it's Y", "No X, no Y, no Z", "delve", "game-changer", "landscape", "unlock", "let that sink in", "Agree?", or emoji-bullet spam.
 - Optimize for Instagram DM Shares (Sends per Reach) and Saves.
 - Use ONLY verified facts from the Research Brief below (NEVER invent placeholder numbers like 350+ or $685K).
-- {'Do NOT include your name or brokerage signature inside X/Twitter tweets (it posts from Lokesh\'s own account).' if platform == 'twitter' else "Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption."}{chr(10) + '- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).' if (platform == 'gbp_post' or archetype == 'gbp_post') else ''}{chr(10) + '- X/TWITTER TEXT-ONLY RULE: Keep the ENTIRE caption under 265 characters total, sharp and conversational, with NO hashtags (or at most 1) and zero fluff.' if platform == 'twitter' else ''}
+{extra_rules_txt}
 
 PAST OWNER FEEDBACK MEMORY (LEARN FROM THIS):
 {lessons_txt}
