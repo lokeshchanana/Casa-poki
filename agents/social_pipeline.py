@@ -75,7 +75,7 @@ Follow the Independent Social Media Doctrine (NOT a stiff print flyer!):
 - STRICT NO AI SLOP: NEVER use em dashes (—), "It's not X, it's Y", "No X, no Y, no Z", "delve", "game-changer", "landscape", "unlock", "let that sink in", "Agree?", or emoji-bullet spam.
 - Optimize for Instagram DM Shares (Sends per Reach) and Saves.
 - Use ONLY verified facts from the Research Brief below (NEVER invent placeholder numbers like 350+ or $685K).
-- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption.{chr(10) + '- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).' if (platform == 'gbp_post' or archetype == 'gbp_post') else ''}
+- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption.{chr(10) + '- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).' if (platform == 'gbp_post' or archetype == 'gbp_post') else ''}{chr(10) + '- X/TWITTER TEXT-ONLY RULE: Keep the ENTIRE caption under 265 characters total, sharp and conversational, with NO hashtags (or at most 1) and zero fluff.' if platform == 'twitter' else ''}
 
 PAST OWNER FEEDBACK MEMORY (LEARN FROM THIS):
 {lessons_txt}
@@ -200,77 +200,82 @@ async def draft_critique_and_render_one(
             break
         feedback_for_retry = critic_report.get("feedback") or ["Make the hook sharper and strictly Puget Sound specific."]
 
-    # Nadia Kapoor: pick visual asset matching visual_mode & subject_preference (e.g. poki / loki_and_poki)
-    vis = social_tools.pick_visual_asset_v2(visual_mode=visual_mode, subject_preference=subject_preference)
+    # Nadia Kapoor: pick visual asset matching visual_mode & subject_preference (skip if text_only)
+    text_only = (archetype == "text_only" or visual_mode == "text_only")
+    vis = {"primary": None, "asset_ids": []} if text_only else social_tools.pick_visual_asset_v2(
+        visual_mode=visual_mode, subject_preference=subject_preference
+    )
     source_note = (sources[0].split("/")[2] if sources and "://" in sources[0] else "Live WA Research")
 
-    # Leo Bennett: render via Headless Chromium HTML5/CSS3 Engine
+    # Leo Bennett: render via Headless Chromium HTML5/CSS3 Engine (skip if text_only)
     media_paths: List[str] = []
-    try:
-        if archetype == "viral_carousel":
-            media_paths = await social_html_studio.render_viral_carousel_html(
-                kicker=draft.get("kicker", "WA REAL ESTATE"),
-                headline=draft.get("headline", brief.get("title", "")),
-                subheadline=draft.get("subheadline", ""),
-                slides=draft.get("slides") or [],
-                visual_path=vis["primary"],
-                visual_mode=visual_mode,
-                cta_keyword=draft.get("cta_keyword", "GUIDE"),
-                cta_line=draft.get("cta_line", ""),
-                source_note=source_note,
-            )
-        elif archetype == "editorial_photo":
-            p = await social_html_studio.render_editorial_photo_html(
-                kicker=draft.get("kicker", "GREATER SEATTLE"),
-                headline=draft.get("headline", ""),
-                subtext=draft.get("subheadline") or draft.get("storyline", ""),
-                photo_path=vis["primary"],
-            )
-            media_paths = [p]
-        elif archetype == "data_infographic":
-            p = await social_html_studio.render_data_infographic_html(
-                region=brief.get("region", "King & Pierce County, WA"),
-                headline=draft.get("headline", ""),
-                stats=draft.get("stats") or [],
-                avatar_path=vis["primary"] if visual_mode != "real_photo" else None,
-                source_note=source_note,
-                tall=(platform == "instagram_story"),
-            )
-            media_paths = [p]
-        elif archetype == "native_notes":
-            p = await social_html_studio.render_native_notes_html(
-                headline=draft.get("headline", ""),
-                bullets=draft.get("bullets") or [s.get("body", "") for s in (draft.get("slides") or [])][:4],
-                closing_punch=draft.get("cta_line", ""),
-                landscape=(platform in ("twitter", "facebook")),
-            )
-            media_paths = [p]
-        elif archetype == "loki_poki_story":
-            p = await social_html_studio.render_loki_poki_story_html(
-                kicker=draft.get("kicker", "LOKI & POKI IN PNW"),
-                headline=draft.get("headline", ""),
-                note=draft.get("storyline") or draft.get("subheadline", ""),
-                poll_question=draft.get("poll_question", "Would you move to this neighborhood?"),
-                photo_path=vis["primary"],
-            )
-            media_paths = [p]
-        elif archetype == "gbp_post" or platform == "gbp_post":
-            p = await social_html_studio.render_gbp_post_html(
-                region=brief.get("region", "Greater Seattle, WA"),
-                headline=draft.get("headline", ""),
-                highlights=draft.get("bullets") or [s.get("title", "") for s in (draft.get("slides") or [])][:3],
-                visual_path=vis["primary"],
-                visual_mode=visual_mode,
-            )
-            media_paths = [p]
-    except Exception as e:
-        logger.error(f"Chromium render failed for {archetype}, falling back to Pillow: {e}")
-        import social_studio
-        if platform == "gbp_post" or platform in ("facebook", "twitter"):
-            media_paths = [social_studio.render_landscape_card(platform, draft.get("kicker", "WA"), draft.get("headline", ""), draft.get("bullets") or [], vis["primary"], visual_mode)]
-        else:
-            media_paths = social_studio.render_instagram_carousel(draft.get("kicker", "WA"), draft.get("headline", ""), draft.get("subheadline", ""), draft.get("slides") or [], vis["primary"], visual_mode)
+    if not text_only:
+        try:
+            if archetype == "viral_carousel":
+                media_paths = await social_html_studio.render_viral_carousel_html(
+                    kicker=draft.get("kicker", "WA REAL ESTATE"),
+                    headline=draft.get("headline", brief.get("title", "")),
+                    subheadline=draft.get("subheadline", ""),
+                    slides=draft.get("slides") or [],
+                    visual_path=vis["primary"],
+                    visual_mode=visual_mode,
+                    cta_keyword=draft.get("cta_keyword", "GUIDE"),
+                    cta_line=draft.get("cta_line", ""),
+                    source_note=source_note,
+                )
+            elif archetype == "editorial_photo":
+                p = await social_html_studio.render_editorial_photo_html(
+                    kicker=draft.get("kicker", "GREATER SEATTLE"),
+                    headline=draft.get("headline", ""),
+                    subtext=draft.get("subheadline") or draft.get("storyline", ""),
+                    photo_path=vis["primary"],
+                )
+                media_paths = [p]
+            elif archetype == "data_infographic":
+                p = await social_html_studio.render_data_infographic_html(
+                    region=brief.get("region", "King & Pierce County, WA"),
+                    headline=draft.get("headline", ""),
+                    stats=draft.get("stats") or [],
+                    avatar_path=vis["primary"] if visual_mode != "real_photo" else None,
+                    source_note=source_note,
+                    tall=(platform == "instagram_story"),
+                )
+                media_paths = [p]
+            elif archetype == "native_notes":
+                p = await social_html_studio.render_native_notes_html(
+                    headline=draft.get("headline", ""),
+                    bullets=draft.get("bullets") or [s.get("body", "") for s in (draft.get("slides") or [])][:4],
+                    closing_punch=draft.get("cta_line", ""),
+                    landscape=(platform in ("twitter", "facebook")),
+                )
+                media_paths = [p]
+            elif archetype == "loki_poki_story":
+                p = await social_html_studio.render_loki_poki_story_html(
+                    kicker=draft.get("kicker", "LOKI & POKI IN PNW"),
+                    headline=draft.get("headline", ""),
+                    note=draft.get("storyline") or draft.get("subheadline", ""),
+                    poll_question=draft.get("poll_question", "Would you move to this neighborhood?"),
+                    photo_path=vis["primary"],
+                )
+                media_paths = [p]
+            elif archetype == "gbp_post" or platform == "gbp_post":
+                p = await social_html_studio.render_gbp_post_html(
+                    region=brief.get("region", "Greater Seattle, WA"),
+                    headline=draft.get("headline", ""),
+                    highlights=draft.get("bullets") or [s.get("title", "") for s in (draft.get("slides") or [])][:3],
+                    visual_path=vis["primary"],
+                    visual_mode=visual_mode,
+                )
+                media_paths = [p]
+        except Exception as e:
+            logger.error(f"Chromium render failed for {archetype}, falling back to Pillow: {e}")
+            import social_studio
+            if platform == "gbp_post" or platform in ("facebook", "twitter"):
+                media_paths = [social_studio.render_landscape_card(platform, draft.get("kicker", "WA"), draft.get("headline", ""), draft.get("bullets") or [], vis["primary"], visual_mode)]
+            else:
+                media_paths = social_studio.render_instagram_carousel(draft.get("kicker", "WA"), draft.get("headline", ""), draft.get("subheadline", ""), draft.get("slides") or [], vis["primary"], visual_mode)
 
+    final_hashtags = "" if (platform == "twitter" and text_only) else draft.get("hashtags", "")
     post = social_db.create_social_post(
         platform=platform,
         archetype=archetype,
@@ -280,7 +285,7 @@ async def draft_critique_and_render_one(
         visual_mode=visual_mode,
         hook=draft.get("hook", ""),
         storyline=draft.get("storyline", ""),
-        hashtags=draft.get("hashtags", ""),
+        hashtags=final_hashtags,
         media_paths=media_paths,
         asset_ids=vis["asset_ids"],
         status="PENDING_APPROVAL",
@@ -377,14 +382,13 @@ async def run_autonomous_social_pipeline(
     )
     created_posts.append(p2["post"])
 
-    # 3. Hyper-Local Google Business Profile Drop (1200x900 -> ready for Google Drive export on approval)
-    b_gbp = briefs[2] if len(briefs) > 2 else briefs[0]
+    # 3. Sharp Text-Only X / Twitter Local Take (GBP stays on-demand since weekly Open Houses cover GBP)
+    b_x = briefs[2] if len(briefs) > 2 else briefs[0]
     p3 = await draft_critique_and_render_one(
-        brief=b_gbp,
-        platform="gbp_post",
-        archetype="gbp_post",
-        visual_mode="real_photo",
-        subject_preference="loki_and_poki",
+        brief=b_x,
+        platform="twitter",
+        archetype="text_only",
+        visual_mode="text_only",
         use_agy=use_agy,
     )
     created_posts.append(p3["post"])
