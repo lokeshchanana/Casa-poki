@@ -22,7 +22,8 @@ import httpx
 
 import workspace_tools
 
-GBP_ROOT_FOLDER_NAME = "Casa-Poki GBP Ready To Post"
+GBP_ROOT_FOLDER_ID = os.environ.get("GBP_DRIVE_FOLDER_ID", "1OK7ihWuP2moj83K_9w8eW6YKO-6zPdVE").strip()
+GBP_ROOT_FOLDER_NAME = "GBP posts by Agents"
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
 
@@ -132,8 +133,12 @@ async def export_gbp_post_to_drive(
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
-            root_folder = await _find_or_create_folder(client, token, GBP_ROOT_FOLDER_NAME)
-            post_folder = await _find_or_create_folder(client, token, folder_name, parent_id=root_folder["id"])
+            if GBP_ROOT_FOLDER_ID:
+                root_id = GBP_ROOT_FOLDER_ID
+            else:
+                root_folder = await _find_or_create_folder(client, token, GBP_ROOT_FOLDER_NAME)
+                root_id = root_folder["id"]
+            post_folder = await _find_or_create_folder(client, token, folder_name, parent_id=root_id)
 
             uploaded = []
             md_res = await _upload_multipart_file(

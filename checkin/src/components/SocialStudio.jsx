@@ -212,7 +212,7 @@ export default function SocialStudio() {
       const data = await res.json();
       if (data.ok) {
         if (data.dispatched_to === 'gdrive_gbp') {
-          showToast('GBP post exported to Google Drive ("Casa-Poki GBP Ready To Post") for Gemini Web!');
+          showToast('GBP post exported to Google Drive ("GBP posts by Agents") for Gemini Web!');
         } else if (data.dispatched_to === 'postiz') {
           showToast('Approved & scheduled in Postiz!');
         } else {
@@ -799,7 +799,7 @@ export default function SocialStudio() {
                         >
                           <span className="inline-flex items-center gap-1.5">
                             <FolderUp className="w-4 h-4" />
-                            <span>Ready in Google Drive ("Casa-Poki GBP Ready To Post") for Gemini Web</span>
+                            <span>Ready in Google Drive ("GBP posts by Agents") for Gemini Web</span>
                           </span>
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                         </a>
@@ -1461,7 +1461,15 @@ export default function SocialStudio() {
                 <strong>Daily Breaking Radar:</strong> Daily 7:30 AM PT (drafts 1 ONLY if urgency ≥ 8.5)
               </p>
               <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                GBP Drive Folder: Casa-Poki GBP Ready To Post
+                GBP Drive Folder:{' '}
+                <a
+                  href="https://drive.google.com/drive/folders/1OK7ihWuP2moj83K_9w8eW6YKO-6zPdVE"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline"
+                >
+                  GBP posts by Agents
+                </a>
               </p>
             </div>
           </div>
