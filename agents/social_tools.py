@@ -410,15 +410,19 @@ async def approve_and_schedule_post(
                     if up.get("ok") and up.get("media"):
                         uploaded_media.append(up["media"])
             full_text = f"{caption}\n\n{post.get('hashtags', '')}".strip()
+            extra_settings = {"post_type": "story"} if post["platform"] == "instagram_story" else {}
             res = await postiz_client.create_scheduled_post(
                 integration_id=target_integ,
                 provider_type=provider_type,
                 content=full_text,
                 scheduled_at_iso=sched,
                 media_objects=uploaded_media,
+                settings=extra_settings,
             )
             if res.get("ok"):
-                p_id = str((res.get("result") or {}).get("id") or "postiz_queued")
+                raw_res = res.get("result")
+                first_res = raw_res[0] if isinstance(raw_res, list) and raw_res else (raw_res if isinstance(raw_res, dict) else {})
+                p_id = str(first_res.get("postId") or first_res.get("id") or "postiz_queued")
                 updated = social_db.update_social_post(
                     post_id,
                     status="SCHEDULED_POSTIZ",
@@ -427,6 +431,13 @@ async def approve_and_schedule_post(
                     postiz_integration_id=target_integ,
                 )
                 return {"ok": True, "dispatched_to": "postiz", "post": updated}
+            updated = social_db.update_social_post(post_id, status="APPROVED", scheduled_for=sched)
+            return {
+                "ok": True,
+                "dispatched_to": "local_approved_ready",
+                "note": f"Postiz scheduling error: {res.get('error', 'unknown error')}",
+                "post": updated,
+            }
 
     updated = social_db.update_social_post(post_id, status="APPROVED", scheduled_for=sched)
     return {

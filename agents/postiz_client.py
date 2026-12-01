@@ -94,6 +94,12 @@ async def create_scheduled_post(
     """Schedule an already-approved post into Postiz."""
     if not POSTIZ_API_KEY:
         return {"ok": False, "error": "POSTIZ_API_KEY not configured"}
+    default_settings: Dict[str, Any] = {}
+    if provider_type == "x":
+        default_settings["who_can_reply_post"] = "everyone"
+    elif provider_type == "instagram":
+        default_settings["post_type"] = "post"
+
     payload = {
         "type": "schedule",
         "date": scheduled_at_iso,
@@ -108,7 +114,7 @@ async def create_scheduled_post(
                         "image": media_objects or [],
                     }
                 ],
-                "settings": {"__type": provider_type, **(settings or {})},
+                "settings": {"__type": provider_type, **default_settings, **(settings or {})},
             }
         ],
     }
