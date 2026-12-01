@@ -160,6 +160,14 @@ class TestAgentHubV2Parity(unittest.TestCase):
         self.assertIn("gmail", status["mcp_endpoints"])
         self.assertIn("calendar", status["mcp_endpoints"])
 
+    def test_ha_guardian_entity_cooldown(self):
+        from ha_guardian import filter_cooldown_entities
+
+        now = 1_700_000_000.0
+        state = {"entity_last_refresh": {"light.off_1": now - 600, "light.off_2": now - 25000}}
+        due = filter_cooldown_entities(["light.off_1", "light.off_2", "light.new"], state, now)
+        self.assertEqual(due, ["light.off_2", "light.new"])
+
 
 if __name__ == "__main__":
     unittest.main()

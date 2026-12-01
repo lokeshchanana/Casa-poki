@@ -1156,7 +1156,31 @@ async def scan_and_ingest_email_bills(
     except Exception:
         pass
 
-    audit_report = await run_independent_tax_audit(auto_fix_settlements=True, auto_remove_duplicates=True)
+    audit_state_path = os.path.join(os.environ.get("AGENT_DATA_DIR", "/app/data"), "last_tax_audit.json")
+    has_bill_changes = bool(new_bills or refunded_orders or flagged_missing_proofs)
+    last_audit_ts = 0.0
+    if os.path.exists(audit_state_path):
+        try:
+            with open(audit_state_path, "r") as af:
+                last_audit_ts = float(json.load(af).get("last_audit_ts") or 0.0)
+        except Exception:
+            last_audit_ts = 0.0
+
+    now_ts = time.time()
+    if has_bill_changes or (now_ts - last_audit_ts) >= 21600:
+        audit_report = await run_independent_tax_audit(auto_fix_settlements=True, auto_remove_duplicates=True)
+        try:
+            os.makedirs(os.path.dirname(audit_state_path), exist_ok=True)
+            with open(audit_state_path, "w") as af:
+                json.dump({"last_audit_ts": now_ts}, af)
+        except Exception:
+            pass
+    else:
+        audit_report = {
+            "audit_status": "SKIPPED_UNCHANGED",
+            "summary": "Skipped scheduled tax audit (0 new bills/refunds; last audit < 6h ago).",
+            "flagged_count": 0,
+        }
 
     return {
         "ok": True,

@@ -27,6 +27,42 @@ if not logger.handlers:
 HA_URL = os.environ.get("HA_URL", "http://192.168.1.251:8123").rstrip("/")
 HA_TOKEN = os.environ.get("HA_TOKEN", "").strip("\"'")
 AGY_PATH = os.environ.get("AGY_PATH", "/usr/local/bin/agy")
+GUARDIAN_STATE_PATH = os.path.join(os.environ.get("AGENT_DATA_DIR", "/app/data"), "ha_guardian_state.json")
+ENTITY_REFRESH_COOLDOWN_SEC = 6 * 3600  # 6 hours between refresh retries for chronically offline entities
+LOG_DEDUP_INTERVAL_SEC = 3600  # 60 minutes between identical DEGRADED DB log rows
+
+
+def _load_guardian_state() -> Dict[str, Any]:
+    if not os.path.exists(GUARDIAN_STATE_PATH):
+        return {"entity_last_refresh": {}, "last_logged": {}}
+    try:
+        with open(GUARDIAN_STATE_PATH, "r") as f:
+            data = json.load(f)
+            return {
+                "entity_last_refresh": data.get("entity_last_refresh") or {},
+                "last_logged": data.get("last_logged") or {},
+            }
+    except Exception:
+        return {"entity_last_refresh": {}, "last_logged": {}}
+
+
+def _save_guardian_state(state: Dict[str, Any]) -> None:
+    try:
+        os.makedirs(os.path.dirname(GUARDIAN_STATE_PATH), exist_ok=True)
+        with open(GUARDIAN_STATE_PATH, "w") as f:
+            json.dump(state, f)
+    except Exception:
+        pass
+
+
+def filter_cooldown_entities(
+    entities: List[str],
+    state: Dict[str, Any],
+    now: float,
+    cooldown_sec: int = ENTITY_REFRESH_COOLDOWN_SEC,
+) -> List[str]:
+    last_map = state.get("entity_last_refresh") or {}
+    return [eid for eid in entities if (now - float(last_map.get(eid) or 0.0)) >= cooldown_sec]
 
 # Companion smart-home containers hosted on Casa-poki
 COMPANION_CONTAINERS = ["music-assistant", "habridge", "adguardhome-adguardhome-1"]
@@ -392,11 +428,15 @@ async def heal_ha_issues(
             "ok": r.get("ok"),
         })
 
-    # 3. Force state refresh on unavailable critical entities (or explicit target_entities)
-    refresh_targets = target_entities or audit.get("critical_unavailable", [])
+    # 3. Force state refresh on unavailable critical entities (always respecting 6h per-entity cooldown)
+    guardian_state = _load_guardian_state()
+    raw_targets = target_entities or audit.get("critical_unavailable", [])
+    refresh_targets = filter_cooldown_entities(raw_targets, guardian_state, now)
     if refresh_targets:
         batch = refresh_targets[:25]
         r = await ha_client.call_service("homeassistant", "update_entity", {"entity_id": batch})
+        for eid in batch:
+            guardian_state["entity_last_refresh"][eid] = now
         actions_taken.append({
             "action": "homeassistant.update_entity",
             "count": len(batch),
@@ -440,30 +480,45 @@ async def heal_ha_issues(
     else:
         post_audit = audit
 
+    post_status = post_audit.get("status", audit["status"])
+    post_unavail = post_audit.get("critical_unavailable_count", 0)
     summary = (
         f"Audit status: {audit['status']}. Actions executed: {len(actions_taken)}. "
-        f"Post-check status: {post_audit.get('status')}."
+        f"Post-check status: {post_status}."
     )
-    log_ha_health_event(
-        status=post_audit.get("status", audit["status"]),
-        ha_version=audit.get("ha_version"),
-        total_entities=audit.get("total_entities", 0),
-        critical_unavailable=post_audit.get("critical_unavailable_count", 0),
-        broken_automations=len(post_audit.get("broken_automations", [])),
-        persistent_alerts=len(post_audit.get("persistent_alerts", [])),
-        issues=audit.get("issues", []),
-        actions_taken=actions_taken,
-        summary=summary,
+
+    last_log = guardian_state.get("last_logged") or {}
+    same_idle_state = (
+        not actions_taken
+        and last_log.get("status") == post_status
+        and int(last_log.get("unavail", -1)) == int(post_unavail)
+        and (now - float(last_log.get("ts") or 0.0)) < LOG_DEDUP_INTERVAL_SEC
     )
-    log_request_flow(
-        flow_id=f"ha_heal_{int(now)}",
-        source="ha_guardian",
-        title="Hannah Reed (HA Guardian) Auto-Remediation",
-        status="SUCCESS",
-        agents_involved=["Hannah Reed"],
-        steps=actions_taken,
-        result_summary=summary,
-    )
+
+    if not same_idle_state:
+        log_ha_health_event(
+            status=post_status,
+            ha_version=audit.get("ha_version"),
+            total_entities=audit.get("total_entities", 0),
+            critical_unavailable=post_unavail,
+            broken_automations=len(post_audit.get("broken_automations", [])),
+            persistent_alerts=len(post_audit.get("persistent_alerts", [])),
+            issues=audit.get("issues", []),
+            actions_taken=actions_taken,
+            summary=summary,
+        )
+        log_request_flow(
+            flow_id=f"ha_heal_{int(now)}",
+            source="ha_guardian",
+            title="Hannah Reed (HA Guardian) Auto-Remediation",
+            status="SUCCESS",
+            agents_involved=["Hannah Reed"],
+            steps=actions_taken,
+            result_summary=summary,
+        )
+        guardian_state["last_logged"] = {"status": post_status, "unavail": post_unavail, "ts": now}
+
+    _save_guardian_state(guardian_state)
 
     return {
         "ok": True,
@@ -492,11 +547,13 @@ def _invoke_antigravity_diagnosis(audit: Dict[str, Any]) -> Dict[str, Any]:
     )
 
     try:
+        os.makedirs("/tmp/agy_agent_empty", exist_ok=True)
         proc = subprocess.run(
-            [AGY_PATH, "-p", prompt, "--output-format", "json"],
+            [AGY_PATH, "-p", prompt, "--output-format", "json", "--model", "gemini-3.8-flash-low", "--disable-slash-commands"],
             capture_output=True,
             text=True,
             timeout=60,
+            cwd="/tmp/agy_agent_empty",
         )
         raw = (proc.stdout or "").strip()
         if proc.returncode == 0 and raw:
@@ -545,6 +602,58 @@ async def run_autonomous_monitor(auto_fix: bool = True) -> Dict[str, Any]:
             summary=audit.get("summary"),
         )
         return audit
+
+    now = time.time()
+    guardian_state = _load_guardian_state()
+    due_entities = filter_cooldown_entities(audit.get("critical_unavailable", []), guardian_state, now)
+    has_unhealthy_containers = any(
+        not c.get("healthy", True)
+        for c in (audit.get("companion_containers") or [])
+    )
+    needs_action = (
+        not audit.get("api_reachable", True)
+        or audit.get("core_state") != "RUNNING"
+        or not audit.get("config_valid", True)
+        or bool(audit.get("broken_automations"))
+        or bool(audit.get("persistent_alerts"))
+        or has_unhealthy_containers
+        or bool(due_entities)
+    )
+
+    if not needs_action:
+        post_status = audit.get("status", "DEGRADED")
+        post_unavail = audit.get("critical_unavailable_count", 0)
+        last_log = guardian_state.get("last_logged") or {}
+        same_idle_state = (
+            last_log.get("status") == post_status
+            and int(last_log.get("unavail", -1)) == int(post_unavail)
+            and (now - float(last_log.get("ts") or 0.0)) < LOG_DEDUP_INTERVAL_SEC
+        )
+        summary = f"Audit status: {post_status}. All {post_unavail} unavailable entities in 6h cooldown; skipped redundant agy/refresh."
+        if not same_idle_state:
+            log_ha_health_event(
+                status=post_status,
+                ha_version=audit.get("ha_version"),
+                total_entities=audit.get("total_entities", 0),
+                critical_unavailable=post_unavail,
+                broken_automations=0,
+                persistent_alerts=0,
+                issues=audit.get("issues", []),
+                actions_taken=[],
+                summary=summary,
+            )
+            log_request_flow(
+                flow_id=f"ha_idle_{int(now)}",
+                source="ha_guardian",
+                title="Hannah Reed (HA Guardian) Cooldown Check",
+                status="SUCCESS",
+                agents_involved=["Hannah Reed"],
+                steps=[],
+                result_summary=summary,
+            )
+            guardian_state["last_logged"] = {"status": post_status, "unavail": post_unavail, "ts": now}
+            _save_guardian_state(guardian_state)
+        return {"ok": True, "status": post_status, "actions_taken": [], "summary": summary, "skipped_cooldown": True}
 
     decision = _invoke_antigravity_diagnosis(audit)
     logger.info(f"Hannah Reed (Antigravity) diagnosis decision: {decision}")
