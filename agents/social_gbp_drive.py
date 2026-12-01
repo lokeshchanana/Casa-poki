@@ -102,6 +102,7 @@ async def export_gbp_post_to_drive(
 
     slug = re.sub(r"[^a-z0-9]+", "-", (title or "gbp-update").lower()).strip("-")[:40]
     folder_name = f"{datetime.utcnow().strftime('%Y-%m-%d')}_{slug}"
+    safe_caption = re.sub(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", "lokeshchanana.com", caption.strip())
 
     instructions_md = f"""# Google Business Profile (GBP) Post — Ready To Publish
 
@@ -115,7 +116,7 @@ async def export_gbp_post_to_drive(
 
 ## Exact GBP Post Copy (Copy & Paste)
 
-{caption.strip()[:1480]}
+{safe_caption[:1480]}
 
 ---
 

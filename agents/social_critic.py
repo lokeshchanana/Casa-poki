@@ -78,6 +78,9 @@ def lint_social_draft(
     if platform == "twitter" and len(caption) > 280:
         warnings.append(f"X/Twitter caption is {len(caption)} chars (>280).")
 
+    if platform == "gbp_post" and re.search(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", full_text):
+        hard_issues.append("GBP rule: Remove phone numbers from GBP text/graphics (use GBP CTA button instead).")
+
     if platform in ("market_infographic", "data_infographic") and not sources:
         warnings.append("Data infographic has no cited source URL/report attached.")
 
@@ -165,9 +168,17 @@ def score_social_draft(
     }
 
 
-def auto_clean_caption(caption: str) -> str:
-    """Deterministic cleanup pass removing em dashes and ensuring Real Broker LLC credit."""
+def auto_clean_caption(caption: str, platform: str = "") -> str:
+    """Deterministic cleanup pass removing em dashes, ensuring Real Broker LLC credit, and stripping phone numbers on GBP."""
     cleaned = caption.replace("—", ". ").replace("–", "-")
+    if platform == "gbp_post":
+        cleaned = re.sub(
+            r"(?:,?\s*or\s+)?(?:call\s+or\s+|call/|text\s+(?:me\s+)?(?:at\s+)?)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}",
+            " or tap Learn More at lokeshchanana.com",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        cleaned = re.sub(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", "lokeshchanana.com", cleaned)
     cleaned = re.sub(r"\.\s*\.", ".", cleaned)
     cleaned = re.sub(r" {2,}", " ", cleaned).strip()
     if "real broker" not in cleaned.lower():

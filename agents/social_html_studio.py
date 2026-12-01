@@ -531,7 +531,7 @@ async def render_gbp_post_html(
         </div>
         <div style="border-top:2px solid #D9E2EC;padding-top:20px;">
           <div style="font-size:22px;font-weight:800;color:#101B24;">Lokesh Chanana (Loki) • Real Broker LLC</div>
-          <div style="font-size:19px;color:#2D8A68;font-weight:700;margin-top:4px;">Call/Text (801) 860-1052 • lokeshchanana.com</div>
+          <div style="font-size:19px;color:#2D8A68;font-weight:700;margin-top:4px;">Greater Seattle &amp; Eastside • lokeshchanana.com</div>
         </div>
       </div>
       {right_panel}

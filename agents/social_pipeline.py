@@ -75,7 +75,7 @@ Follow the Independent Social Media Doctrine (NOT a stiff print flyer!):
 - STRICT NO AI SLOP: NEVER use em dashes (—), "It's not X, it's Y", "No X, no Y, no Z", "delve", "game-changer", "landscape", "unlock", "let that sink in", "Agree?", or emoji-bullet spam.
 - Optimize for Instagram DM Shares (Sends per Reach) and Saves.
 - Use ONLY verified facts from the Research Brief below (NEVER invent placeholder numbers like 350+ or $685K).
-- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption.
+- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption.{chr(10) + '- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).' if (platform == 'gbp_post' or archetype == 'gbp_post') else ''}
 
 PAST OWNER FEEDBACK MEMORY (LEARN FROM THIS):
 {lessons_txt}
@@ -186,7 +186,7 @@ async def draft_critique_and_render_one(
         if not draft:
             draft = _deterministic_draft_from_brief(brief, archetype, platform, custom_angle)
 
-        draft["caption"] = social_critic.auto_clean_caption(draft.get("caption", ""))
+        draft["caption"] = social_critic.auto_clean_caption(draft.get("caption", ""), platform=platform)
         critic_report = social_critic.score_social_draft(
             title=draft.get("headline", ""),
             hook=draft.get("hook", ""),
