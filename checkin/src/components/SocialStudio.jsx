@@ -458,7 +458,8 @@ export default function SocialStudio() {
   const quota = overview?.search_quota || {};
   const postizNeedsKey =
     overview?.postiz &&
-    (!overview.postiz.configured || (overview.postiz.reachable && (overview.postiz.integrations_count || 0) === 0));
+    (!(overview.postiz.api_key_configured ?? overview.postiz.configured) ||
+      (overview.postiz.reachable && (overview.postiz.integrations_count || 0) === 0));
 
   return (
     <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 space-y-6">
