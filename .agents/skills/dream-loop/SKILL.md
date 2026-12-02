@@ -14,31 +14,21 @@ During the day, specialists accumulate `request_flows`, `ha_health_logs`, `tax_a
 
 ## 5-Step Nightly Protocol
 
-### 1. Audit Last 24 Hours of Agent Activity
-Inspect `agent_system.db` across:
-- `request_flows`: Check success/failure counts, latency, `0 contacts` CRM drops, and repeated noisy loops.
-- `ha_health_logs`: Flag persistent `DEGRADED` loops on expected-off devices (TVs, Xbox, idle cameras).
-- `tax_audit_reports` & `processed_email_bills`: Check audit pass rate, duplicate/unsettled flags, and redundant runs.
-- `social_posts` & `social_feedback_memory`: Flag stalled `REVISION_REQUESTED` posts, new owner revision notes, and winning post archetypes.
-- `audit_logs`: Flag any quality score drops, missing capabilities, or rule violations.
+### 1. Per-Agent Execution Review (Audrey Chen — `auditor`)
+Inspect `agent_system.db` (`request_flows`, `ha_health_logs`, `tax_audit_reports`, `social_posts`, `social_feedback_memory`, `audit_logs`) for the last 24 hours and evaluate **every active agent's executions**:
+- **What went well:** High-scoring outputs, clean tool usage, zero-error runs, and approved social angles.
+- **What could be improved:** Noisy `DEGRADED` loops, redundant runs, `0 contacts` CRM drops, stalled `REVISION_REQUESTED` social posts, or rule violations.
 
-### 2. Deduplicate & Sync Feedback Memory
-- Deduplicate repeated rows in `social_feedback_memory` (keeping the earliest canonical record per `(post_id, feedback_type, reason_tag, lesson)`).
-- Ensure every unique `social_feedback_memory` lesson (both `revision` rules and `approval_win` patterns) is distilled and stored in `agent_memory.db` (`operational_rule`).
-
-### 3. Compact Vector DB (`agent_memory.db`) Without Losing Learning
+### 2. Deduplicate & Compact Vector DB (`agent_memory.db` — Audrey Chen)
 - Rotate a nightly backup (`agent_memory.db.bak_nightly`) before mutating.
-- Remove:
-  - Empty or unanswered `past_resolution` entries.
-  - Stale point-in-time `past_resolution` snapshots older than 7 days or longer than 350 chars.
-  - Exact or near-duplicate memories.
-- **Never delete** `operational_rule`, `policy`, or `domain_knowledge` entries unless merging two overlapping rules into one lossless, more concise rule.
+- Deduplicate repeated rows in `social_feedback_memory`.
+- Prune empty/stale `past_resolution` snapshots (`> 350` chars or older than 7 days) and duplicate vectors, while **never deleting** `operational_rule`, `policy`, or `domain_knowledge`.
 
-### 4. Generate Per-Agent Trainings
-For any agent that showed a recurring issue or received owner feedback in the last 24h:
-- Distill a concise (`<= 280` chars), actionable rule.
-- Store it in `agent_memory.db` (`category="operational_rule"`, `metadata={"source": "dream_loop"}`) for semantic recall.
-- Insert it into `agent_lessons` in `agent_system.db` (deduplicated) so `subagent_runtime.py` injects it into the specialist's system prompt.
+### 3. Reinforce Wins & Create Improvement Plans (Elena Vance — `trainer`)
+Elena receives Audrey's per-agent findings (`what_went_well` + `what_could_improve`) and:
+- **Reinforces what went well:** Stores concise `REINFORCE:` rules in `agent_memory.db` (`domain_knowledge`) so winning behaviors persist.
+- **Creates improvement plans:** Turns each gap into a concrete `IMPROVE:` rule (`<= 240` chars) in `agent_memory.db` (`operational_rule`) and `agent_lessons` in `agent_system.db`, updating skills when needed.
+- **Self-improves over time:** Evaluates whether past trainings prevented repeat mistakes and refines `trainer` meta-learnings accordingly.
 
-### 5. Log Dream Loop Telemetry
-- Record the completed run in `request_flows` (`source="dream_loop"`, `agents_involved=["Audrey Chen"]`) with counts of flows audited, memories pruned, trainings added, and current `agent_memory.db` size.
+### 4. Log Quality Team Telemetry
+- Record the completed run in `request_flows` (`source="dream_loop"`, `agents_involved=["Audrey Chen", "Elena Vance"]`) with counts of agents evaluated, vectors pruned, wins reinforced, and improvement plans created.

@@ -1,8 +1,11 @@
 """
-Dream Loop — Nightly Auditor Memory Consolidation, Vector DB Compaction,
-and Per-Agent Training Generator.
+Dream Loop — Nightly Quality Team Consolidation:
+1. Audrey Chen (auditor): audits every agent's executions (what went well vs. what
+   could be improved) and compacts agent_memory.db without losing learning.
+2. Elena Vance (trainer): reinforces what went well, creates improvement plans for
+   what needs fixing, and self-improves her own training effectiveness over time.
 
-Assigned to Audrey Chen (auditor) via `.agents/skills/dream-loop/SKILL.md`.
+Skill: `.agents/skills/dream-loop/SKILL.md`
 """
 
 import json
@@ -11,11 +14,12 @@ import os
 import shutil
 import sqlite3
 import time
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
-from llm_gateway import call_llm_chat, select_model_tier
+from llm_gateway import call_llm_chat
 from state_store import DB_PATH, log_request_flow
 import vector_memory
 
@@ -40,44 +44,89 @@ def _backup_databases() -> None:
         shutil.copy2(vec_path, vec_path + ".bak_nightly")
 
 
+def _parse_json_array(raw: str) -> List[Dict[str, Any]]:
+    text = (raw or "").strip()
+    if "```" in text:
+        parts = text.split("```")
+        text = parts[1].lstrip("json").strip() if len(parts) > 1 else text
+    parsed = json.loads(text)
+    return [x for x in parsed if isinstance(x, dict)] if isinstance(parsed, list) else []
+
+
 def _collect_daily_audit(hours_back: int = 24) -> Dict[str, Any]:
-    """Collects last-24h activity and anomalies across agent_system.db."""
+    """Collects per-agent execution summaries and anomalies over the last N hours."""
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours_back)).strftime("%Y-%m-%d %H:%M:%S")
     conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
     try:
-        flows = conn.execute(
-            "SELECT source, status, COUNT(*) as cnt FROM request_flows WHERE created_at >= ? GROUP BY source, status",
+        flow_rows = conn.execute(
+            """
+            SELECT source, status, agents_involved, result_summary, duration_ms
+            FROM request_flows
+            WHERE created_at >= ? AND source != 'dream_loop'
+            ORDER BY created_at DESC
+            LIMIT 250
+            """,
             (cutoff,),
         ).fetchall()
-        zero_contact_emails = conn.execute(
-            "SELECT COUNT(*) FROM request_flows WHERE created_at >= ? AND source='Communication: email' AND result_summary LIKE '%0 contacts%'",
-            (cutoff,),
-        ).fetchone()[0]
+
+        per_agent: Dict[str, Dict[str, Any]] = defaultdict(
+            lambda: {"runs": 0, "statuses": defaultdict(int), "sample_outcomes": []}
+        )
+        for r in flow_rows:
+            try:
+                agents = json.loads(r["agents_involved"] or "[]")
+            except Exception:
+                agents = []
+            for ag in agents or [r["source"]]:
+                entry = per_agent[ag]
+                entry["runs"] += 1
+                entry["statuses"][r["status"] or "unknown"] += 1
+                summary = (r["result_summary"] or "").strip()
+                if summary and len(entry["sample_outcomes"]) < 3 and summary not in entry["sample_outcomes"]:
+                    entry["sample_outcomes"].append(summary[:180])
+
+        per_agent_clean = {
+            ag: {
+                "runs": data["runs"],
+                "statuses": dict(data["statuses"]),
+                "sample_outcomes": data["sample_outcomes"],
+            }
+            for ag, data in per_agent.items()
+        }
+
         ha_degraded = conn.execute(
             "SELECT COUNT(*) FROM ha_health_logs WHERE created_at >= ? AND status='DEGRADED'",
             (cutoff,),
         ).fetchone()[0]
-        stalled_revisions = conn.execute(
-            "SELECT id, platform, title, revision_notes FROM social_posts WHERE status='REVISION_REQUESTED'"
-        ).fetchall()
-        failed_audits = conn.execute(
-            "SELECT routed_agent, audit_status, quality_score, findings FROM audit_logs WHERE created_at >= ? AND (audit_status != 'PASS' OR quality_score < 8)",
-            (cutoff,),
-        ).fetchall()
-        new_feedback = conn.execute(
-            "SELECT id, post_id, feedback_type, reason_tag, lesson, platform FROM social_feedback_memory WHERE created_at >= ?",
-            (cutoff,),
-        ).fetchall()
+        stalled_revisions = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, platform, title, substr(revision_notes, 1, 180) as notes FROM social_posts WHERE status='REVISION_REQUESTED'"
+            ).fetchall()
+        ]
+        audit_rows = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT routed_agent, audit_status, quality_score, substr(findings, 1, 180) as findings FROM audit_logs WHERE created_at >= ? ORDER BY created_at DESC LIMIT 20",
+                (cutoff,),
+            ).fetchall()
+        ]
+        new_feedback = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT post_id, feedback_type, reason_tag, substr(lesson, 1, 180) as lesson, platform FROM social_feedback_memory WHERE created_at >= ?",
+                (cutoff,),
+            ).fetchall()
+        ]
 
         return {
             "cutoff_utc": cutoff,
-            "flow_counts": [dict(r) for r in flows],
-            "zero_contact_emails": zero_contact_emails,
+            "per_agent_executions": per_agent_clean,
             "ha_degraded_count": ha_degraded,
-            "stalled_revisions": [dict(r) for r in stalled_revisions],
-            "failed_audits": [dict(r) for r in failed_audits],
-            "new_feedback": [dict(r) for r in new_feedback],
+            "stalled_revisions": stalled_revisions,
+            "audit_logs": audit_rows,
+            "social_feedback": new_feedback,
         }
     finally:
         conn.close()
@@ -134,24 +183,56 @@ def _deduplicate_feedback_and_compact_vectors() -> Dict[str, int]:
     return {"deduped_feedback": deduped_fb, "pruned_vectors": pruned}
 
 
-async def _synthesize_trainings(audit: Dict[str, Any]) -> List[Dict[str, str]]:
+async def _auditor_evaluate_executions(audit: Dict[str, Any]) -> List[Dict[str, str]]:
     """
-    Uses Elena Vance (trainer) — collaborating with Audrey Chen (auditor) —
-    to distill concise per-agent trainings and self-improve Trainer's own
-    pedagogical rules when agents repeat mistakes.
+    Step 1 (Audrey Chen — auditor): Reviews each active agent's executions
+    and identifies what went well and what could be improved.
     """
-    has_anomalies = (
-        audit["zero_contact_emails"] > 0
-        or audit["ha_degraded_count"] >= 20
-        or len(audit["stalled_revisions"]) > 0
-        or len(audit["failed_audits"]) > 0
-        or len(audit["new_feedback"]) > 0
-    )
-    if not has_anomalies:
+    if not audit["per_agent_executions"] and not audit["social_feedback"] and not audit["stalled_revisions"]:
         return []
 
+    prompt = (
+        "You are Audrey Chen, Quality Assurance & Compliance Auditor running the nightly Dream Loop.\n"
+        "Review each active agent's executions from the last 24h and determine:\n"
+        "1) what_went_well (strengths/wins to reinforce)\n"
+        "2) what_could_improve (mistakes, noisy loops, missed links, or stalled work; empty string if none).\n"
+        "Valid agent_id values: homeassistant, tax_auditor, mailman, intake, marketing, "
+        "content_producer, social_ops, social_scout, cma, avatar_artist, finance, it.\n"
+        'Output ONLY a JSON array: [{"agent_id":"...","what_went_well":"...","what_could_improve":"..."}]\n\n'
+        f"24h Telemetry:\n{json.dumps(audit, default=str)[:3500]}"
+    )
+    try:
+        res = await call_llm_chat(
+            messages=[{"role": "user", "content": prompt}],
+            model_tier="fast",
+            task_id=f"dream_audit_{int(time.time())}",
+            agent_name="auditor",
+        )
+        return [
+            {
+                "agent_id": str(item["agent_id"]).strip(),
+                "what_went_well": str(item.get("what_went_well") or "").strip(),
+                "what_could_improve": str(item.get("what_could_improve") or "").strip(),
+            }
+            for item in _parse_json_array(res.get("content") or "")
+            if item.get("agent_id")
+        ]
+    except Exception as exc:
+        logger.warning(f"Dream Loop Auditor evaluation skipped: {exc}")
+        return []
+
+
+async def _trainer_reinforce_and_plan(evaluations: List[Dict[str, str]]) -> Dict[str, List[Dict[str, str]]]:
+    """
+    Step 2 (Elena Vance — trainer): Receives Audrey's per-agent findings,
+    reinforces good behaviors, creates concrete improvement plans for gaps,
+    and updates her own trainer meta-learnings when needed.
+    """
+    if not evaluations:
+        return {"reinforcements": [], "improvement_plans": []}
+
     trainer_meta = vector_memory.query_memories(
-        query="how to write effective agent trainings and prevent repeat mistakes",
+        query="how to reinforce good agent behavior and write effective improvement plans",
         agent_id="trainer",
         top_k=3,
     )
@@ -159,48 +240,57 @@ async def _synthesize_trainings(audit: Dict[str, Any]) -> List[Dict[str, str]]:
 
     prompt = (
         "You are Elena Vance, Agent Learning & Skill Trainer (Quality Team with Audrey Chen).\n"
-        "Audrey's Dream Loop audit found the anomalies below. Using your past meta-learnings:\n"
+        "Using your past meta-learnings:\n"
         f"{meta_str}\n\n"
-        "Output ONLY a JSON array of up to 4 concise, non-duplicate trainings/skill updates:\n"
-        "- Valid agent_id values: homeassistant, tax_auditor, mailman, intake, marketing, "
-        "content_producer, social_ops, social_scout, cma, avatar_artist, finance, it, trainer.\n"
-        "- Include an entry for agent_id='trainer' ONLY if you discovered a better way to phrase, "
-        "scope, or reinforce rules so agents don't repeat mistakes.\n"
-        'Schema: [{"agent_id": "...", "rule": "<=240 chars actionable rule"}]\n'
-        "If no new rule is needed, output [].\n\n"
-        f"Audrey's Audit Outcome:\n{json.dumps(audit, default=str)[:3000]}"
+        "Review Audrey's per-agent execution findings below and output ONLY a JSON object with:\n"
+        '1) "reinforcements": up to 3 concise rules (<=220 chars) reinforcing what went well '
+        '[{"agent_id":"...","rule":"REINFORCE: ..."}]\n'
+        '2) "improvement_plans": up to 4 concise action plans (<=240 chars) fixing what could improve '
+        '(may include agent_id="trainer" to improve your own training craft if a lesson was ignored) '
+        '[{"agent_id":"...","plan":"IMPROVE: ..."}]\n\n'
+        f"Audrey's Findings:\n{json.dumps(evaluations, default=str)[:3200]}"
     )
     try:
         res = await call_llm_chat(
             messages=[{"role": "user", "content": prompt}],
-            model=select_model_tier("fast"),
-            task_id=f"dream_loop_{int(time.time())}",
+            model_tier="fast",
+            task_id=f"dream_train_{int(time.time())}",
             agent_name="trainer",
         )
-        raw = (res.get("content") or "").strip()
-        if "```" in raw:
-            raw = raw.split("```")[1].lstrip("json").strip()
-        parsed = json.loads(raw)
-        if not isinstance(parsed, list):
-            return []
-        return [
-            {"agent_id": str(item["agent_id"]).strip(), "rule": str(item["rule"]).strip()[:260]}
-            for item in parsed
-            if isinstance(item, dict) and item.get("agent_id") and item.get("rule")
+        text = (res.get("content") or "").strip()
+        if "```" in text:
+            parts = text.split("```")
+            text = parts[1].lstrip("json").strip() if len(parts) > 1 else text
+        parsed = json.loads(text)
+        if not isinstance(parsed, dict):
+            return {"reinforcements": [], "improvement_plans": []}
+        reinf = [
+            {"agent_id": str(x["agent_id"]).strip(), "rule": str(x["rule"]).strip()[:240]}
+            for x in (parsed.get("reinforcements") or [])
+            if isinstance(x, dict) and x.get("agent_id") and x.get("rule")
         ][:3]
+        plans = [
+            {"agent_id": str(x["agent_id"]).strip(), "plan": str(x["plan"]).strip()[:260]}
+            for x in (parsed.get("improvement_plans") or [])
+            if isinstance(x, dict) and x.get("agent_id") and x.get("plan")
+        ][:4]
+        return {"reinforcements": reinf, "improvement_plans": plans}
     except Exception as exc:
-        logger.warning(f"Dream Loop LLM training synthesis skipped: {exc}")
-        return []
+        logger.warning(f"Dream Loop Trainer synthesis skipped: {exc}")
+        return {"reinforcements": [], "improvement_plans": []}
 
 
-def _persist_trainings(trainings: List[Dict[str, str]]) -> int:
-    """Stores new unique trainings in agent_memory.db and agent_lessons."""
-    if not trainings:
-        return 0
+def _persist_trainer_outcomes(outcomes: Dict[str, List[Dict[str, str]]]) -> Dict[str, int]:
+    """Stores non-duplicate reinforcements and improvement plans in vector DB & agent_lessons."""
+    reinforcements = outcomes.get("reinforcements") or []
+    plans = outcomes.get("improvement_plans") or []
+    if not reinforcements and not plans:
+        return {"reinforced": 0, "plans_added": 0}
 
-    added = 0
     sconn = sqlite3.connect(DB_PATH, timeout=30.0)
     sconn.row_factory = sqlite3.Row
+    reinforced = 0
+    plans_added = 0
     try:
         existing_lessons = {
             (r["agent_name"], r["rule"])
@@ -216,43 +306,59 @@ def _persist_trainings(trainings: List[Dict[str, str]]) -> int:
             vconn.close()
 
         with sconn:
-            for item in trainings:
+            for item in reinforcements:
                 ag, rule = item["agent_id"], item["rule"]
                 if (ag, rule) not in existing_vecs:
                     vector_memory.store_memory(
                         agent_id=ag,
                         content=rule,
-                        category="operational_rule",
-                        metadata={"source": "dream_loop"},
+                        category="domain_knowledge",
+                        metadata={"source": "dream_loop_reinforcement"},
                     )
                     existing_vecs.add((ag, rule))
-                    added += 1
-                if (ag, rule) not in existing_lessons:
+                    reinforced += 1
+
+            for item in plans:
+                ag, plan = item["agent_id"], item["plan"]
+                if (ag, plan) not in existing_vecs:
+                    vector_memory.store_memory(
+                        agent_id=ag,
+                        content=plan,
+                        category="operational_rule",
+                        metadata={"source": "dream_loop_improvement_plan"},
+                    )
+                    existing_vecs.add((ag, plan))
+                    plans_added += 1
+                if (ag, plan) not in existing_lessons:
                     sconn.execute(
                         "INSERT INTO agent_lessons (agent_name, rule, source, created_at) VALUES (?, ?, 'dream_loop', datetime('now'))",
-                        (ag, rule),
+                        (ag, plan),
                     )
-                    existing_lessons.add((ag, rule))
-        return added
+                    existing_lessons.add((ag, plan))
+
+        return {"reinforced": reinforced, "plans_added": plans_added}
     finally:
         sconn.close()
 
 
 async def run_dream_loop(hours_back: int = 24) -> Dict[str, Any]:
-    """Executes the full nightly Dream Loop audit, compaction, and training cycle."""
+    """Executes the full Quality Team nightly Dream Loop."""
     start_ts = time.time()
     _backup_databases()
     audit = _collect_daily_audit(hours_back=hours_back)
     cleanup = _deduplicate_feedback_and_compact_vectors()
-    trainings = await _synthesize_trainings(audit)
-    trainings_added = _persist_trainings(trainings)
+    evaluations = await _auditor_evaluate_executions(audit)
+    trainer_outcomes = await _trainer_reinforce_and_plan(evaluations)
+    persisted = _persist_trainer_outcomes(trainer_outcomes)
     stats = vector_memory.get_memory_stats()
     duration_ms = int((time.time() - start_ts) * 1000)
 
     summary = (
-        f"Dream Loop complete: pruned {cleanup['pruned_vectors']} stale/dup vectors, "
+        f"Dream Loop complete: reviewed {len(evaluations)} agents, "
+        f"pruned {cleanup['pruned_vectors']} stale/dup vectors, "
         f"deduped {cleanup['deduped_feedback']} feedback rows, "
-        f"added {trainings_added} new trainings. Total memories: {stats.get('total_memories', 0)}."
+        f"reinforced {persisted['reinforced']} wins, added {persisted['plans_added']} improvement plans. "
+        f"Total memories: {stats.get('total_memories', 0)}."
     )
     log_request_flow(
         flow_id=f"dream_loop_{int(time.time())}",
@@ -261,8 +367,18 @@ async def run_dream_loop(hours_back: int = 24) -> Dict[str, Any]:
         status="SUCCESS",
         agents_involved=["Audrey Chen", "Elena Vance"],
         steps=[
-            {"step": "Dream Loop Audit & Compaction", "agent": "Audrey Chen", "action": f"Audited {hours_back}h telemetry & compacted vectors", "status": "ok"},
-            {"step": "Agent Trainings & Self-Improvement", "agent": "Elena Vance", "action": summary, "status": "ok"},
+            {
+                "step": "Per-Agent Execution Review & Vector Compaction",
+                "agent": "Audrey Chen",
+                "action": f"Evaluated {len(evaluations)} agents; pruned {cleanup['pruned_vectors']} vectors",
+                "status": "ok",
+            },
+            {
+                "step": "Reinforcement & Improvement Plans",
+                "agent": "Elena Vance",
+                "action": f"Reinforced {persisted['reinforced']} wins; created {persisted['plans_added']} improvement plans",
+                "status": "ok",
+            },
         ],
         result_summary=summary,
         duration_ms=duration_ms,
@@ -271,8 +387,9 @@ async def run_dream_loop(hours_back: int = 24) -> Dict[str, Any]:
     return {
         "ok": True,
         "summary": summary,
+        "agents_evaluated": len(evaluations),
         "cleanup": cleanup,
-        "trainings_added": trainings_added,
+        "persisted": persisted,
         "memory_stats": stats,
         "duration_ms": duration_ms,
     }
