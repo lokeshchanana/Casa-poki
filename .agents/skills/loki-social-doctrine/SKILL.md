@@ -19,3 +19,8 @@ Always read [SOCIAL_MEDIA_DOCTRINE.md](../../../real-estate/SOCIAL_MEDIA_DOCTRIN
 3. **Loki + Poki Human Anchor:** Prioritize real Google Photos of Lokesh and Poki (`loki`, `poki`, `loki_and_poki`) for `editorial_photo` and `loki_poki_story` posts to break AI-slop fatigue; reserve approved 2D flat-vector avatars for `data_infographic` and data-driven carousels.
 4. **Static-First (Zero AI Sound):** Never generate AI-voiced Reels/TikToks until Lokesh's personal voice model is enabled.
 5. **GBP Local SEO Drop:** For `gbp_post`, render `1200×900` (4:3) + hyper-local WA city keyword copy and export to Google Drive (`Casa-Poki GBP Ready To Post`) upon owner approval so Gemini Web can publish to GBP.
+
+
+## Platform Thumb Rule (X/Twitter vs. Instagram) & Viral IG Standards
+- **X / Twitter (More Frequent, Real-Time & Time-Bound):** Mortgage rate ticks, King/Snohomish inventory & DOM shifts, breaking local housing news, open-house market pulse. Team decides per post whether text-only is best or an image/chart adds value, and whether 0–2 relevant hashtags help. Never include Lokesh's name/brokerage signature inside tweets.
+- **Instagram (Evergreen, Non-Time-Bound & Save/Send-Worthy):** General homebuying/selling info, tips & tricks, good-to-know checklists, hard-earned learnings, local Puget Sound knowledge, and relatable jokes/humor (Loki & Poki). Before designing any IG post, run viral pattern research (`get_instagram_viral_patterns`), make Slide 1 scroll-stopping with highlighted power words (`1080×1350` 4:5), validate the hook on Slide 2, and end with a Save/Send CTA + 3–5 localized SEO hashtags.

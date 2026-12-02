@@ -24,3 +24,6 @@ Read [loki-social-doctrine](../loki-social-doctrine/SKILL.md), [social-critic-an
 - **Static Images Only (Zero AI Sound/Voice)** until Lokesh's personal voice model is provided.
 - **Human-in-the-Loop Gate:** Zero auto-publishing. Everything stages in `PENDING_APPROVAL`.
 - **SEO Separation:** This team owns Social + GBP Local Drops; Technical Website SEO (`lokeshchanana.com` pages, schema, Search Console) belongs to a dedicated future SEO Team sharing Devon's research feed.
+
+- **Auto-Revision Loop:** Submitting revision notes via `POST /api/manager/social/posts/{id}/revise` immediately regenerates the post in-place (Maya → Audrey → Leo) and returns it to `PENDING_APPROVAL`.
+- **Content Idea / Reel Inbox:** Lokesh can drop any Reel/link/idea note in Social Studio (`POST /api/manager/social/ideas`) for Devon, Maya & Audrey to evaluate (`WORTH_IT`, `ADAPT`, `SKIP`) against the Platform Thumb Rule and convert to a draft in 1 click.

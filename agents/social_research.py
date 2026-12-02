@@ -393,3 +393,30 @@ async def run_daily_breaking_radar() -> Dict[str, Any]:
         "brief": brief,
         "quota_status": web_research.get_search_quota_status(),
     }
+
+
+async def get_instagram_viral_patterns(topic_hint: str = "") -> Dict[str, Any]:
+    """
+    Pre-design Instagram viral pattern & hook intelligence (zero-credit).
+    Combines proven 2025-2026 IG carousel/static best practices with live
+    trending real estate / homeowner formats from Google News RSS when helpful.
+    """
+    patterns = [
+        "Slide 1 carries 80% of the weight: use a specific number, local city, or contrarian pain point (never 'Home Buying Tips' or 'Just Listed').",
+        "Slide 2 must immediately validate Slide 1's hook so completion rate & dwell time spike.",
+        "Keep 1 distinct, punchy point per slide (<=28 words) in 4:5 vertical portrait (1080x1350).",
+        "Evergreen IG topics that win Saves & Sends: hidden costs checklists, mistake-avoidance, neighborhood tradeoffs, local Puget Sound knowledge, and relatable homeowner humor / Loki & Poki.",
+        "Final slide: explicit Save ('Save this for your weekend tour') or Share ('Send to someone house-hunting in Seattle') CTA.",
+        "Use 3-5 hyper-local SEO hashtags (#SeattleRealEstate #EastsideHomes #KingCountyRealEstate) rather than generic spam.",
+    ]
+    live_trends: List[str] = []
+    try:
+        q = f"instagram real estate carousel viral content tips {topic_hint}".strip()
+        rss_items = await _fetch_google_news_rss(q, limit=3)
+        live_trends = [f"{it['title']}" for it in rss_items if it.get("title")]
+    except Exception:
+        pass
+    return {
+        "patterns": patterns,
+        "live_trends": live_trends,
+    }

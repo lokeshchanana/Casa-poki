@@ -157,6 +157,22 @@ def init_social_db() -> None:
                 scope TEXT,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS social_ideas (
+                id TEXT PRIMARY KEY,
+                source_url TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'EVALUATED',
+                verdict TEXT NOT NULL DEFAULT 'ADAPT',
+                score REAL DEFAULT 0.0,
+                recommended_platform TEXT DEFAULT 'instagram_carousel',
+                suggested_pillar TEXT DEFAULT 'local_math',
+                suggested_archetype TEXT DEFAULT 'viral_carousel',
+                evaluation_reason TEXT DEFAULT '',
+                proposed_angle TEXT DEFAULT '',
+                draft_post_id TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
             """
         )
         # Safe forward migrations for existing databases
@@ -221,12 +237,12 @@ def _seed_default_cadence() -> None:
             return
         now = _now_iso()
         baseline = [
-            ("instagram_carousel", "Mon", "08:30", "local_math", "4:5 High-Save Value-Stack Carousel", "animated_avatar", 0.84, "Local Puget Sound payment/closing math drives highest saves."),
-            ("market_infographic", "Tue", "12:00", "market_update", "4:5 / 9:16 Live WA Data-Story Infographic", "animated_avatar", 0.86, "Dated King/Pierce/Snohomish charts + transparent Vector Loki."),
-            ("gbp_post", "Wed", "09:00", "local_seo_gbp", "4:3 Google Business Profile Drop (Google Drive)", "real_photo", 0.82, "Weekly hyper-local WA city update exported to Drive for Gemini Web."),
-            ("instagram_story", "Wed", "16:30", "loki_and_poki", "9:16 Loki & Poki Polaroid Story + Poll", "real_photo", 0.80, "Authentic Loki & Poki field photos drive warm Story DMs."),
-            ("instagram_post", "Thu", "17:30", "neighborhood_tradeoff", "4:5 Editorial Photo / Neighborhood Comparison", "real_photo", 0.83, "Evening commute window maximizes partner DM shares (Sends/Reach)."),
-            ("twitter", "Fri", "08:30", "data_vs_headlines", "16:9 Native Notes / Contrarian Local Take", "animated_avatar", 0.78, "Sharp sourced Puget Sound data debunking national housing noise."),
+            ("instagram_carousel", "Mon", "08:30", "local_math", "4:5 Evergreen Tips & Local Knowledge Carousel", "animated_avatar", 0.86, "Evergreen checklists, tips & tricks, and local math drive highest IG Saves."),
+            ("twitter", "Tue", "08:30", "market_update", "Real-Time Market Pulse (Text or Chart)", "text_only", 0.85, "Frequent real-time Puget Sound rates/inventory take; team picks text vs chart & hashtags."),
+            ("instagram_story", "Wed", "16:30", "loki_and_poki", "9:16 Loki & Poki / Relatable Humor Story", "real_photo", 0.82, "Authentic Loki & Poki moments, good-to-know tips, or light homeowner humor."),
+            ("twitter", "Thu", "08:30", "data_vs_headlines", "Real-Time Housing News Reaction", "text_only", 0.84, "Timely local reaction to WA housing/rate headlines while news is fresh."),
+            ("instagram_post", "Thu", "17:30", "neighborhood_tradeoff", "4:5 Evergreen Local Knowledge & Tradeoffs", "real_photo", 0.84, "Non-time-bound neighborhood insights and learnings maximize partner Sends."),
+            ("twitter", "Fri", "08:30", "open_house_pulse", "Weekend Open House & Micro-Market Pulse", "real_photo", 0.80, "Timely weekend preview or King/Snohomish snapshot."),
             ("facebook", "Sat", "10:30", "buyer_protection", "1.91:1 Community Playbook / Open House Card", "real_photo", 0.76, "Saturday local homeowner traffic peaks mid-morning."),
         ]
         for plat, dow, tpt, pil, fmt, vmode, conf, rat in baseline:
@@ -690,3 +706,79 @@ def get_oauth_token(provider: str) -> Optional[Dict[str, Any]]:
     with _conn() as c:
         r = c.execute("SELECT * FROM social_oauth_tokens WHERE provider = ?", (provider,)).fetchone()
     return dict(r) if r else None
+
+
+# ---------------------------------------------------------------------------
+# Content Ideas / Shared Reels Inbox
+# ---------------------------------------------------------------------------
+
+def create_social_idea(
+    source_url: str = "",
+    notes: str = "",
+    verdict: str = "ADAPT",
+    score: float = 0.0,
+    recommended_platform: str = "instagram_carousel",
+    suggested_pillar: str = "local_math",
+    suggested_archetype: str = "viral_carousel",
+    evaluation_reason: str = "",
+    proposed_angle: str = "",
+    status: str = "EVALUATED",
+) -> Dict[str, Any]:
+    init_social_db()
+    iid = f"idea_{uuid.uuid4().hex[:10]}"
+    now = _now_iso()
+    with _conn() as c:
+        c.execute(
+            """
+            INSERT INTO social_ideas
+            (id, source_url, notes, status, verdict, score, recommended_platform,
+             suggested_pillar, suggested_archetype, evaluation_reason, proposed_angle, draft_post_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+            """,
+            (
+                iid,
+                source_url.strip(),
+                notes.strip(),
+                status,
+                verdict,
+                float(score),
+                recommended_platform,
+                suggested_pillar,
+                suggested_archetype,
+                evaluation_reason,
+                proposed_angle,
+                now,
+            ),
+        )
+    return get_social_idea(iid)
+
+
+def get_social_idea(idea_id: str) -> Optional[Dict[str, Any]]:
+    with _conn() as c:
+        r = c.execute("SELECT * FROM social_ideas WHERE id = ?", (idea_id,)).fetchone()
+    return dict(r) if r else None
+
+
+def list_social_ideas(limit: int = 30) -> List[Dict[str, Any]]:
+    init_social_db()
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM social_ideas ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def update_social_idea(idea_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
+    allowed = {"status", "verdict", "score", "recommended_platform", "suggested_pillar", "suggested_archetype", "evaluation_reason", "proposed_angle", "draft_post_id"}
+    updates = {k: v for k, v in fields.items() if k in allowed}
+    if not updates:
+        return get_social_idea(idea_id)
+    cols = ", ".join(f"{k} = ?" for k in updates.keys())
+    vals = list(updates.values()) + [idea_id]
+    with _conn() as c:
+        c.execute(f"UPDATE social_ideas SET {cols} WHERE id = ?", vals)
+    return get_social_idea(idea_id)
+
+
+def delete_social_idea(idea_id: str) -> bool:
+    with _conn() as c:
+        cur = c.execute("DELETE FROM social_ideas WHERE id = ?", (idea_id,))
+        return cur.rowcount > 0

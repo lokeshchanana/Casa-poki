@@ -47,6 +47,7 @@ def lint_social_draft(
     title: str = "",
     slides: List[Dict[str, str]] = None,
     sources: List[str] = None,
+    archetype: str = "",
 ) -> Dict[str, Any]:
     """Deterministic code-level linter — catches slop, placeholders & compliance flaws."""
     hard_issues: List[str] = []
@@ -81,6 +82,19 @@ def lint_social_draft(
     if platform == "gbp_post" and re.search(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", full_text):
         hard_issues.append("GBP rule: Remove phone numbers from GBP text/graphics (use GBP CTA button instead).")
 
+    if platform == "twitter":
+        if "real broker" in full_text.lower() or "lokesh chanana" in full_text.lower():
+            hard_issues.append("X/Twitter rule: Omit Lokesh's name and Real Broker LLC signature inside tweets.")
+        hashtag_count = len(re.findall(r"#[A-Za-z0-9_]+", caption))
+        if hashtag_count > 3:
+            warnings.append(f"X/Twitter rule: Keep hashtags to 0–2 relevant tags (found {hashtag_count}).")
+
+    if platform.startswith("instagram"):
+        if re.search(r"\b(breaking news|today'?s mortgage rate|this week'?s rates)\b", f"{title} {caption}".lower()):
+            warnings.append("IG Thumb Rule: Keep Instagram evergreen (tips, learnings, local knowledge, humor) and move time-bound rate/news updates to X/Twitter.")
+        if archetype == "viral_carousel" and len(slides) >= 2 and not re.search(r"(save|send|share|bookmark|dm|comment)", full_text, re.I):
+            warnings.append("IG Carousel rule: Add a clear Save or Send/DM CTA on the final slide or caption.")
+
     if platform in ("market_infographic", "data_infographic") and not sources:
         warnings.append("Data infographic has no cited source URL/report attached.")
 
@@ -107,7 +121,7 @@ def score_social_draft(
     """
     slides = slides or []
     sources = sources or []
-    lint = lint_social_draft(caption=caption, platform=platform, title=title, slides=slides, sources=sources)
+    lint = lint_social_draft(caption=caption, platform=platform, title=title, slides=slides, sources=sources, archetype=archetype)
     lessons = social_db.list_feedback_memory(limit=8)
 
     # 1. Scroll-Stop Hook (0-10)

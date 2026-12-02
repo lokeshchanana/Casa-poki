@@ -24,3 +24,5 @@ No social post enters `PENDING_APPROVAL` without passing BOTH deterministic lint
 
 ## 3. Episodic Feedback Memory Loop
 Whenever Lokesh clicks **Reject** (with a reason chip) or edits a caption before approving, store the exact lesson/diff in `social_feedback_memory` and inject the latest 8 lessons into Maya Reyes' and Audrey Chen's prompts on every future run.
+
+- **Platform Thumb Rule Enforcement:** Flag Instagram drafts that read like short-lived breaking rate/news headlines without an evergreen tip/checklist/humor frame; enforce no name/brokerage signature and <=2 relevant hashtags on X/Twitter.

@@ -55,6 +55,12 @@ class SharedAlbumImportRequest(BaseModel):
     subject_tag: str = "loki_and_poki"
 
 
+class ContentIdeaRequest(BaseModel):
+    source_url: str = ""
+    notes: str = ""
+    use_agy: bool = True
+
+
 class GenerateSampleRequest(BaseModel):
     platform: str = "instagram_carousel"
     archetype: Optional[str] = None
@@ -93,6 +99,7 @@ async def social_overview() -> Dict[str, Any]:
         "cadence": cadence,
         "analytics": analytics,
         "feedback_memory": feedback,
+        "ideas": social_db.list_social_ideas(limit=30),
         "search_quota": web_research.get_search_quota_status(),
         "postiz": postiz_status,
         "gdrive_gbp_ready": bool(ws_status.get("authorized")),
@@ -183,7 +190,7 @@ async def export_gbp(post_id: str) -> Dict[str, Any]:
 
 
 @router.post("/posts/{post_id}/revise")
-def revise_post(post_id: str, req: RevisePostRequest) -> Dict[str, Any]:
+async def revise_post(post_id: str, req: RevisePostRequest) -> Dict[str, Any]:
     updated = social_db.update_social_post(
         post_id, status="REVISION_REQUESTED", revision_notes=req.revision_notes
     )
@@ -197,7 +204,8 @@ def revise_post(post_id: str, req: RevisePostRequest) -> Dict[str, Any]:
         platform=updated["platform"],
         archetype=updated.get("archetype", ""),
     )
-    return {"ok": True, "post": updated}
+    res = await social_pipeline.revise_social_post(post_id, req.revision_notes)
+    return res if res.get("ok") else {"ok": True, "post": updated}
 
 
 @router.post("/posts/{post_id}/reject")
@@ -326,3 +334,35 @@ async def create_google_photos_session() -> Dict[str, Any]:
 @router.get("/google-photos/session/{session_id}")
 async def poll_google_photos_session(session_id: str) -> Dict[str, Any]:
     return await google_photos_picker.poll_and_import_session(session_id)
+
+
+@router.get("/ideas")
+def list_ideas() -> Dict[str, Any]:
+    return {"ok": True, "ideas": social_db.list_social_ideas(limit=30)}
+
+
+@router.post("/ideas")
+async def submit_content_idea(req: ContentIdeaRequest) -> Dict[str, Any]:
+    if not req.source_url.strip() and not req.notes.strip():
+        raise HTTPException(status_code=400, detail="Provide a Reel/post URL or idea notes.")
+    return await social_pipeline.evaluate_content_idea(
+        source_url=req.source_url,
+        notes=req.notes,
+        use_agy=req.use_agy,
+    )
+
+
+@router.post("/ideas/{idea_id}/draft")
+async def draft_from_idea(idea_id: str) -> Dict[str, Any]:
+    res = await social_pipeline.draft_post_from_idea(idea_id)
+    if not res.get("ok"):
+        raise HTTPException(status_code=404, detail=res.get("error", "Idea not found"))
+    return res
+
+
+@router.delete("/ideas/{idea_id}")
+def delete_idea(idea_id: str) -> Dict[str, Any]:
+    ok = social_db.delete_social_idea(idea_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Idea not found")
+    return {"ok": True, "deleted": idea_id}

@@ -34,3 +34,5 @@ Until Lokesh's personal voice model is ready, schedule **static visual formats o
 - Prioritize **DM Shares (Sends per Reach)** and **Saves** over passive likes.
 - Track win-rate across archetypes (`viral_carousel`, `data_infographic`, `editorial_photo`, `native_notes`, `loki_poki_story`, `gbp_post`) and visual modes (`2D Vector Avatar` vs. `Loki/Poki Real Photo`).
 - Record every owner approval, caption edit diff, and rejection reason into `social_feedback_memory` so Maya & Audrey automatically calibrate future drafts.
+
+- **Platform Cadence Thumb Rule:** Route real-time, time-bound breaking alerts (`daily_radar`) and frequent market pulse updates to **X/Twitter** (team chooses text-only vs. image/chart & 0–2 hashtags); keep **Instagram** focused on evergreen tips, local knowledge, checklists, and humor.

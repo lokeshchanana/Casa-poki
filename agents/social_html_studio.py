@@ -18,6 +18,7 @@ Gracefully falls back to `social_studio.py` (Pillow) if Chromium is unavailable.
 import base64
 import html
 import logging
+import re
 import os
 import uuid
 from typing import Any, Dict, List, Optional
@@ -81,6 +82,27 @@ def _font_css() -> str:
 
 def _esc(val: Any) -> str:
     return html.escape(str(val or ""))
+
+
+def _highlight_cover_headline(text: str) -> str:
+    """Highlight 1-2 power words (numbers, $ amounts, or final punch words) in warm gold/mint for scroll-stop contrast."""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    m = re.search(r"(\$[\d,]+[kKmM]?|\d+(?:\.\d+)?%?|\b(?:Seattle|Bellevue|Eastside|King County|Kirkland|Redmond|Bothell|Renton|Kent|Poki)\b)", raw, re.I)
+    if m:
+        s, e = m.span()
+        return (
+            f"{_esc(raw[:s])}"
+            f'<span style="color:#F6C453;text-decoration:underline;text-decoration-color:rgba(246,196,83,0.45);text-underline-offset:10px;">{_esc(raw[s:e])}</span>'
+            f"{_esc(raw[e:])}"
+        )
+    words = raw.split()
+    if len(words) >= 4:
+        head = " ".join(words[:-2])
+        tail = " ".join(words[-2:])
+        return f'{_esc(head)} <span style="color:#A7E8C9;">{_esc(tail)}</span>'
+    return _esc(raw)
 
 
 async def _render_html_pages(html_docs: List[str], width: int, height: int, prefix: str) -> List[str]:
@@ -177,7 +199,7 @@ async def render_viral_carousel_html(
 
       <div style="position:relative;z-index:2;max-width:{'620px' if (img_uri and visual_mode != 'real_photo') else '920px'};margin-bottom:44px;">
         <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:74px;line-height:1.06;font-weight:700;letter-spacing:-0.01em;margin-bottom:26px;color:#FFFFFF;">
-          {_esc(headline)}
+          {_highlight_cover_headline(headline)}
         </h1>
         <p style="font-size:30px;line-height:1.38;color:rgba(249,247,243,0.88);font-weight:400;">
           {_esc(subheadline)}

@@ -26,6 +26,7 @@ import {
   PawPrint,
   ChevronDown,
   ChevronUp,
+  Lightbulb,
 } from 'lucide-react';
 
 const PLATFORM_LABELS = {
@@ -107,6 +108,10 @@ export default function SocialStudio() {
     asset_id: '',
   });
   const [generating, setGenerating] = useState(false);
+  const [ideaUrl, setIdeaUrl] = useState('');
+  const [ideaNotes, setIdeaNotes] = useState('');
+  const [ideaSubmitting, setIdeaSubmitting] = useState(false);
+  const [ideaBusyId, setIdeaBusyId] = useState(null);
 
   const showToast = (msg, type = 'ok') => {
     setToast({ msg, type });
@@ -244,19 +249,83 @@ export default function SocialStudio() {
   };
 
   const handleRevise = async (postId) => {
-    const note = window.prompt('What should Maya & Leo change? (Also saved to Team Feedback Memory)');
+    const note = window.prompt('What should Maya & Leo change? (Post will regenerate right away)');
     if (!note) return;
     setBusyId(postId);
+    showToast('Revising with Maya, Audrey & Leo... this takes ~15–30s.');
     try {
-      await fetch(`/api/manager/social/posts/${postId}/revise`, {
+      const res = await fetch(`/api/manager/social/posts/${postId}/revise`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revision_notes: note }),
       });
-      showToast('Sent back for revision & saved lesson to Feedback Memory.');
-      fetchOverview();
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showToast('Revised post ready in Approval Queue!');
+        fetchOverview();
+      } else {
+        showToast(data.detail || data.error || 'Revision failed', 'err');
+      }
+    } catch (e) {
+      showToast(`Revision failed: ${e.message}`, 'err');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleSubmitIdea = async (e) => {
+    e.preventDefault();
+    if (!ideaUrl.trim() && !ideaNotes.trim()) {
+      showToast('Paste a Reel/post link or write a quick idea note first.', 'err');
+      return;
+    }
+    setIdeaSubmitting(true);
+    try {
+      const res = await fetch('/api/manager/social/ideas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_url: ideaUrl.trim(), notes: ideaNotes.trim(), use_agy: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setIdeaUrl('');
+        setIdeaNotes('');
+        showToast(`Team evaluated idea: ${data.idea?.verdict} (${data.idea?.score}/10)`);
+        fetchOverview();
+      } else {
+        showToast(data.detail || 'Could not evaluate idea', 'err');
+      }
+    } finally {
+      setIdeaSubmitting(false);
+    }
+  };
+
+  const handleDraftFromIdea = async (ideaId) => {
+    setIdeaBusyId(ideaId);
+    showToast('Drafting post from idea with Maya, Audrey & Leo...');
+    try {
+      const res = await fetch(`/api/manager/social/ideas/${ideaId}/draft`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showToast('Draft created in Approval Queue!');
+        fetchOverview();
+        setSubTab('queue');
+        setStatusFilter('PENDING_APPROVAL');
+      } else {
+        showToast(data.detail || 'Failed to draft from idea', 'err');
+      }
+    } finally {
+      setIdeaBusyId(null);
+    }
+  };
+
+  const handleDeleteIdea = async (ideaId) => {
+    setIdeaBusyId(ideaId);
+    try {
+      await fetch(`/api/manager/social/ideas/${ideaId}`, { method: 'DELETE' });
+      fetchOverview();
+    } finally {
+      setIdeaBusyId(null);
     }
   };
 
@@ -455,6 +524,7 @@ export default function SocialStudio() {
     photoFilter === 'all' ? true : (p.subject_tag || 'loki') === photoFilter
   );
   const feedbackMemory = overview?.feedback_memory || [];
+  const ideas = overview?.ideas || [];
   const quota = overview?.search_quota || {};
   const postizNeedsKey =
     overview?.postiz &&
@@ -568,6 +638,7 @@ export default function SocialStudio() {
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'queue', label: `Approval Queue (${pendingCount})`, icon: ShieldCheck },
+          { id: 'ideas', label: `Share Reel / Ideas (${ideas.length})`, icon: Lightbulb },
           { id: 'create', label: 'Autopilot, Custom Brief & Research', icon: Sparkles },
           { id: 'media', label: `Avatars & Loki/Poki Photos (${avatars.length} / ${allPhotos.length})`, icon: ImageIcon },
           { id: 'cadence', label: `Analytics, Quota & Memory (${feedbackMemory.length})`, icon: BarChart3 },
@@ -930,6 +1001,129 @@ export default function SocialStudio() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB: SHARE REEL / CONTENT IDEAS INBOX */}
+      {subTab === 'ideas' && (
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-silver/30 dark:border-silver/20 bg-white dark:bg-charcoal-dark p-5 shadow-sm space-y-4">
+            <div>
+              <h2 className="font-serif text-xl font-bold text-charcoal dark:text-ivory">
+                Share a Reel, Link, or Content Idea
+              </h2>
+              <p className="text-xs text-neutral-600 dark:text-silver-dark mt-1">
+                Drop any Instagram Reel, X post, article, or rough idea. Devon, Maya &amp; Audrey will evaluate whether it&apos;s worth adapting (evergreen IG vs. real-time X) and propose a Seattle angle.
+              </p>
+            </div>
+            <form onSubmit={handleSubmitIdea} className="space-y-3">
+              <input
+                type="url"
+                value={ideaUrl}
+                onChange={(e) => setIdeaUrl(e.target.value)}
+                placeholder="Paste Reel / post / article URL (optional)..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-silver/40 dark:border-silver/20 bg-ivory dark:bg-charcoal text-sm text-charcoal dark:text-ivory"
+              />
+              <textarea
+                rows={2}
+                value={ideaNotes}
+                onChange={(e) => setIdeaNotes(e.target.value)}
+                placeholder="Why did you like it, or what's the gist? (e.g., 'Funny skit about waiving inspection, could do with Poki')"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-silver/40 dark:border-silver/20 bg-ivory dark:bg-charcoal text-sm text-charcoal dark:text-ivory"
+              />
+              <button
+                type="submit"
+                disabled={ideaSubmitting}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-50"
+              >
+                <Lightbulb className="w-4 h-4" />
+                <span>{ideaSubmitting ? 'Evaluating with Team...' : 'Evaluate Idea with Team'}</span>
+              </button>
+            </form>
+          </div>
+
+          <div className="space-y-3">
+            {ideas.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-silver/40 p-8 text-center text-sm text-neutral-500">
+                No shared ideas yet. Paste a Reel or quick idea above for the team to review.
+              </div>
+            ) : (
+              ideas.map((idea) => (
+                <div
+                  key={idea.id}
+                  className="rounded-2xl border border-silver/30 dark:border-silver/20 bg-white dark:bg-charcoal-dark p-4 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                          idea.verdict === 'WORTH_IT'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : idea.verdict === 'SKIP'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {idea.verdict} • {idea.score}/10
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-neutral-100 dark:bg-charcoal text-[11px] font-semibold text-neutral-700 dark:text-silver">
+                        {PLATFORM_LABELS[idea.recommended_platform] || idea.recommended_platform}
+                      </span>
+                      {idea.status === 'DRAFTED' && (
+                        <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                          DRAFTED
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {idea.verdict !== 'SKIP' && idea.status !== 'DRAFTED' && (
+                        <button
+                          onClick={() => handleDraftFromIdea(idea.id)}
+                          disabled={ideaBusyId === idea.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-charcoal text-ivory dark:bg-silver dark:text-charcoal text-xs font-bold disabled:opacity-50"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{ideaBusyId === idea.id ? 'Drafting...' : 'Draft This Post'}</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleDeleteIdea(idea.id)}
+                        disabled={ideaBusyId === idea.id}
+                        className="p-1.5 rounded-lg text-neutral-400 hover:text-rose-600"
+                        title="Dismiss idea"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                  {idea.source_url && (
+                    <a
+                      href={idea.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 underline break-all"
+                    >
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                      <span>{idea.source_url}</span>
+                    </a>
+                  )}
+                  {idea.notes && (
+                    <p className="text-xs text-neutral-600 dark:text-silver-dark">
+                      <strong>Your note:</strong> {idea.notes}
+                    </p>
+                  )}
+                  <p className="text-xs text-charcoal dark:text-ivory">
+                    <strong>Team verdict:</strong> {idea.evaluation_reason}
+                  </p>
+                  {idea.proposed_angle && (
+                    <p className="text-xs text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 rounded-xl">
+                      <strong>Proposed Seattle angle:</strong> {idea.proposed_angle}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
