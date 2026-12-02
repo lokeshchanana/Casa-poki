@@ -64,6 +64,9 @@ def lint_social_draft(
         if re.search(pat, full_text, flags=re.IGNORECASE):
             hard_issues.append("Unfilled placeholder token detected.")
 
+    if re.search(r"(REVISE THIS POST PER OWNER FEEDBACK|OWNER REVISION REQUEST|PREVIOUS TITLE:|PREVIOUS CAPTION:)", full_text, re.I):
+        hard_issues.append("Prompt-leak detected: internal revision instructions leaked into draft text.")
+
     for pat in FAIR_HOUSING_FLAGS:
         if re.search(pat, full_text, flags=re.IGNORECASE):
             hard_issues.append("Potential Federal Fair Housing Act phrasing violation.")
@@ -77,7 +80,7 @@ def lint_social_draft(
             warnings.append(f"Slide {idx+1} has {wc} words (target <=28 words for mobile readability).")
 
     if platform == "twitter" and len(caption) > 280:
-        warnings.append(f"X/Twitter caption is {len(caption)} chars (>280).")
+        hard_issues.append(f"X/Twitter caption is {len(caption)} chars (>280 max).")
 
     if platform == "gbp_post" and re.search(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", full_text):
         hard_issues.append("GBP rule: Remove phone numbers from GBP text/graphics (use GBP CTA button instead).")

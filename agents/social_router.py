@@ -205,7 +205,9 @@ async def revise_post(post_id: str, req: RevisePostRequest) -> Dict[str, Any]:
         archetype=updated.get("archetype", ""),
     )
     res = await social_pipeline.revise_social_post(post_id, req.revision_notes)
-    return res if res.get("ok") else {"ok": True, "post": updated}
+    if not res.get("ok"):
+        raise HTTPException(status_code=502, detail=res.get("error", "Revision AI failed"))
+    return res
 
 
 @router.post("/posts/{post_id}/reject")

@@ -519,9 +519,9 @@ async def revise_social_post(
                 rev_brief, archetype, platform, lessons, feedback_for_retry, custom_angle,
                 ig_viral_patterns=ig_viral_patterns,
             )
-            draft = await _call_agy_json(prompt, timeout_sec=75)
+            draft = await _call_agy_json(prompt, timeout_sec=120)
         if not draft:
-            draft = _deterministic_draft_from_brief(rev_brief, archetype, platform, custom_angle)
+            continue
 
         draft["caption"] = social_critic.auto_clean_caption(draft.get("caption", ""), platform=platform)
         critic_report = social_critic.score_social_draft(
@@ -533,9 +533,12 @@ async def revise_social_post(
             sources=sources,
             archetype=archetype,
         )
-        if critic_report["passed"] or not use_agy:
+        if critic_report["passed"]:
             break
         feedback_for_retry = (critic_report.get("feedback") or []) + [f"Owner revision: {revision_notes}"]
+
+    if not draft:
+        return {"ok": False, "error": "Revision AI timed out or returned invalid JSON. Original post was kept in REVISION_REQUESTED."}
 
     effective_archetype = archetype
     effective_visual_mode = visual_mode

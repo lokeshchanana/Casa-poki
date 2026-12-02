@@ -331,44 +331,49 @@ async def run_deep_weekly_research(focus_area: str = "Greater Seattle, King & Pi
     }
 
 
+async def _fetch_google_news_rss(query: str, limit: int = 5) -> List[Dict[str, Any]]:
+    """Zero-credit Google News RSS wrapper returning list of article dicts."""
+    try:
+        res = await web_research._search_google_news_rss(query, max_results=limit)
+        return res.get("results") or []
+    except Exception:
+        return []
+
+
 async def run_daily_breaking_radar() -> Dict[str, Any]:
     """
-    Lightweight daily pulse (2 search calls max + free Reddit/RSS) that catches
-    breaking mortgage rate swings, WA housing legislation, or surging viral IG/TikTok topics.
-    Returns `should_draft=True` ONLY when urgency_score >= 8.5.
+    Lightweight daily pulse using fresh Google News RSS (when:3d, 0 credits) + Puget Sound Reddit
+    so breaking tweets ONLY cite real articles published within the last 72 hours.
+    Returns `should_draft=True` ONLY when urgency_score >= 8.5 on verified recent news.
     """
     social_db.init_social_db()
-    year = datetime.utcnow().year
-    breaking_task = web_research.web_search(
-        f"breaking Seattle Washington mortgage rates housing market news today {year}",
-        max_results=4,
-        prefer="tavily",
-    )
-    viral_task = web_research.web_search(
-        f"(site:tiktok.com OR site:instagram.com) viral real estate home buyer trend this week {year}",
-        max_results=4,
-        prefer="brave",
-    )
+    fresh_news_task = _fetch_google_news_rss("Seattle OR Washington mortgage rates OR housing market when:3d", limit=6)
+    rate_news_task = _fetch_google_news_rss("30 year mortgage rate drops OR rises today when:2d", limit=4)
     reddit_task = fetch_reddit_puget_sound_signals(limit_per_sub=3)
 
-    breaking, viral, reddit_signals = await asyncio.gather(breaking_task, viral_task, reddit_task)
+    fresh_wa, fresh_rates, reddit_signals = await asyncio.gather(fresh_news_task, rate_news_task, reddit_task)
 
-    combined = (breaking.get("results") or []) + (viral.get("results") or [])
+    now_year = datetime.utcnow().year
+    stale_years = {str(now_year - 1), str(now_year - 2)}
+    combined = [
+        r for r in (fresh_wa + fresh_rates)
+        if not any(sy in f"{r.get('title', '')} {r.get('url', '')}" for sy in stale_years)
+    ]
+
     urgency = 7.0
-    trigger_reason = "No major breaking shift detected today."
+    trigger_reason = "No fresh (<72h) breaking mortgage rate or WA housing shift detected today."
 
-    # Detect high-urgency triggers (rate shock, Fed move, WA housing law, high-velocity local thread)
     text_blob = " ".join(f"{r.get('title', '')} {r.get('snippet', '')}" for r in combined).lower()
-    if any(k in text_blob for k in ("drops to", "falls to", "surges to", "fed cuts", "rate cut", "lowest since", "record high", "light rail opens", "new law")):
+    if combined and any(k in text_blob for k in ("drops to", "falls to", "surges to", "fed cuts", "rate cut", "lowest since", "record high", "light rail opens", "new law", "mortgage rate")):
         urgency = 8.9
-        trigger_reason = "Major breaking mortgage rate / WA housing headline detected."
+        trigger_reason = f"Fresh (<72h) breaking headline: {combined[0]['title'][:90]}"
     elif reddit_signals and reddit_signals[0].get("engagement_signal", 0) >= 120:
         urgency = 8.7
         trigger_reason = f"High-velocity Puget Sound Reddit discussion ({reddit_signals[0]['score']} upvotes)."
 
     brief = None
     if urgency >= 8.5:
-        facts = _extract_metrics_from_snippets(combined)
+        facts = [f"{r['title']} ({r.get('pubDate', 'recent')})" for r in combined[:4]]
         if reddit_signals:
             facts.append(f"[{reddit_signals[0]['source']}] {reddit_signals[0]['title']}")
         brief = social_db.save_research_brief(
@@ -378,7 +383,7 @@ async def run_daily_breaking_radar() -> Dict[str, Any]:
             hook=trigger_reason,
             data_points=facts[:4],
             sources=[r["url"] for r in combined if r.get("url")][:4],
-            summary=_sanitize_untrusted(breaking.get("answer") or trigger_reason, 300),
+            summary=trigger_reason[:300],
             urgency_score=urgency,
             source_channel="daily_radar",
             framework="Native Notes / Rapid Response",
