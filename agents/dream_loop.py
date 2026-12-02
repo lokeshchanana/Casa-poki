@@ -135,7 +135,11 @@ def _deduplicate_feedback_and_compact_vectors() -> Dict[str, int]:
 
 
 async def _synthesize_trainings(audit: Dict[str, Any]) -> List[Dict[str, str]]:
-    """Uses Audrey Chen (auditor) to distill concise trainings when anomalies exist."""
+    """
+    Uses Elena Vance (trainer) — collaborating with Audrey Chen (auditor) —
+    to distill concise per-agent trainings and self-improve Trainer's own
+    pedagogical rules when agents repeat mistakes.
+    """
     has_anomalies = (
         audit["zero_contact_emails"] > 0
         or audit["ha_degraded_count"] >= 20
@@ -146,21 +150,32 @@ async def _synthesize_trainings(audit: Dict[str, Any]) -> List[Dict[str, str]]:
     if not has_anomalies:
         return []
 
+    trainer_meta = vector_memory.query_memories(
+        query="how to write effective agent trainings and prevent repeat mistakes",
+        agent_id="trainer",
+        top_k=3,
+    )
+    meta_str = "\n".join(f"- {m['content']}" for m in trainer_meta) if trainer_meta else "None yet."
+
     prompt = (
-        "You are Audrey Chen, Quality Assurance & Compliance Auditor running the nightly Dream Loop.\n"
-        "Review today's telemetry anomalies below and output ONLY a JSON array of up to 3 concise, "
-        "non-duplicate trainings for affected agents (valid agent_id values: homeassistant, tax_auditor, "
-        "mailman, intake, marketing, content_producer, social_ops, social_scout, cma, avatar_artist, finance, it).\n"
+        "You are Elena Vance, Agent Learning & Skill Trainer (Quality Team with Audrey Chen).\n"
+        "Audrey's Dream Loop audit found the anomalies below. Using your past meta-learnings:\n"
+        f"{meta_str}\n\n"
+        "Output ONLY a JSON array of up to 4 concise, non-duplicate trainings/skill updates:\n"
+        "- Valid agent_id values: homeassistant, tax_auditor, mailman, intake, marketing, "
+        "content_producer, social_ops, social_scout, cma, avatar_artist, finance, it, trainer.\n"
+        "- Include an entry for agent_id='trainer' ONLY if you discovered a better way to phrase, "
+        "scope, or reinforce rules so agents don't repeat mistakes.\n"
         'Schema: [{"agent_id": "...", "rule": "<=240 chars actionable rule"}]\n'
         "If no new rule is needed, output [].\n\n"
-        f"Telemetry:\n{json.dumps(audit, default=str)[:3000]}"
+        f"Audrey's Audit Outcome:\n{json.dumps(audit, default=str)[:3000]}"
     )
     try:
         res = await call_llm_chat(
             messages=[{"role": "user", "content": prompt}],
             model=select_model_tier("fast"),
             task_id=f"dream_loop_{int(time.time())}",
-            agent_name="auditor",
+            agent_name="trainer",
         )
         raw = (res.get("content") or "").strip()
         if "```" in raw:
@@ -242,12 +257,12 @@ async def run_dream_loop(hours_back: int = 24) -> Dict[str, Any]:
     log_request_flow(
         flow_id=f"dream_loop_{int(time.time())}",
         source="dream_loop",
-        title="Audrey Chen — Nightly Dream Loop",
+        title="Quality Team — Nightly Dream Loop & Training",
         status="SUCCESS",
-        agents_involved=["Audrey Chen"],
+        agents_involved=["Audrey Chen", "Elena Vance"],
         steps=[
-            {"step": "Daily Audit", "agent": "Audrey Chen", "action": f"Audited {hours_back}h telemetry", "status": "ok"},
-            {"step": "Vector Compaction", "agent": "Audrey Chen", "action": summary, "status": "ok"},
+            {"step": "Dream Loop Audit & Compaction", "agent": "Audrey Chen", "action": f"Audited {hours_back}h telemetry & compacted vectors", "status": "ok"},
+            {"step": "Agent Trainings & Self-Improvement", "agent": "Elena Vance", "action": summary, "status": "ok"},
         ],
         result_summary=summary,
         duration_ms=duration_ms,

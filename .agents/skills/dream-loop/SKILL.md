@@ -5,8 +5,9 @@ description: Nightly memory consolidation, daily agent performance audit, vector
 
 # Dream Loop — Nightly Auditor Memory Consolidation & Training Skill
 
-**Assigned Owner:** Audrey Chen (`auditor` — Quality Assurance & Compliance Auditor)  
-**Cadence:** Every night at **02:30 AM America/Los_Angeles** (automated via `dream_loop.py` in `agent-hub`, or manually via `POST /api/manager/dream-loop/run`).
+**Quality Team Owners:**
+- **Audrey Chen (`auditor` — Quality Assurance & Compliance Auditor):** Runs the Dream Loop audit & lossless `agent_memory.db` compaction every night at **02:30 AM America/Los_Angeles**.
+- **Elena Vance (`trainer` — Agent Learning & Skill Trainer):** Receives Audrey's Dream Loop outcome, updates each agent's learnings (`agent_memory.db`, `agent_lessons`) and skill guidelines, and continuously self-improves her own training rules based on whether agents stop repeating mistakes.
 
 ## Purpose
 During the day, specialists accumulate `request_flows`, `ha_health_logs`, `tax_audit_reports`, `social_feedback_memory`, `audit_logs`, and `past_resolution` vector entries. Left unchecked, these bloat `agent_memory.db` with stale snapshots and duplicates while leaving critical owner feedback un-synced. The **Dream Loop** consolidates the day's learnings every night so future requests stay fast, lean, and accurate with **zero learning lost**.

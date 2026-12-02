@@ -363,13 +363,13 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "delegate_to_agent",
-            "description": "Delegate a task, specialized analysis, or follow-up to another Casa-poki agent persona. Available target agents: 'manager', 'it', 'auditor', 'intake', 'finance' (Fiona Banks), 'tax_auditor' (Victor Sterling - Independent CPA & Tax Compliance Auditor), 'marketing', 'cma', 'mailman', 'homeassistant' (Hannah Reed).",
+            "description": "Delegate a task, specialized analysis, or follow-up to another Casa-poki agent persona. Available target agents: 'manager', 'it', 'auditor', 'trainer' (Elena Vance - Agent Learning & Skill Trainer), 'intake', 'finance' (Fiona Banks), 'tax_auditor' (Victor Sterling - Independent CPA & Tax Compliance Auditor), 'marketing', 'cma', 'mailman', 'homeassistant' (Hannah Reed).",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "target_agent": {
                         "type": "string",
-                        "enum": ["manager", "it", "auditor", "intake", "finance", "tax_auditor", "marketing", "cma", "mailman", "homeassistant"],
+                        "enum": ["manager", "it", "auditor", "trainer", "intake", "finance", "tax_auditor", "marketing", "cma", "mailman", "homeassistant"],
                         "description": "The specialist agent to delegate this task to",
                     },
                     "task_description": {

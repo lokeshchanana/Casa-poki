@@ -158,6 +158,12 @@ SPECIALIST_TOOL_MAP: Dict[str, List[str]] = {
         "query_memory",
         "store_memory",
     ],
+    "trainer": [
+        "store_memory",
+        "query_memory",
+        "inspect_artifact",
+        "web_search",
+    ],
 }
 
 DOMAIN_TO_SPECIALIST = {
@@ -168,6 +174,7 @@ DOMAIN_TO_SPECIALIST = {
     "SOCIAL_MEDIA": ["marketing", "social_scout", "avatar_artist", "content_producer", "social_ops"],
     "REAL_ESTATE_CMA": ["cma", "marketing"],
     "HOME_ASSISTANT": ["homeassistant"],
+    "QUALITY_TRAINING": ["auditor", "trainer"],
 }
 
 

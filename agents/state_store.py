@@ -1142,7 +1142,16 @@ OFFICE_PERSONAS = [
         "station": "Audit & Review Station",
         "avatar": "📋",
         "color": "amber",
-        "default_activity": "Verifying tool call outputs & architectural specs",
+        "default_activity": "Verifying tool call outputs & running nightly Dream Loop audits",
+    },
+    {
+        "id": "trainer",
+        "name": "Elena Vance",
+        "role": "Agent Learning & Skill Trainer",
+        "station": "Quality & Training Academy",
+        "avatar": "🎓",
+        "color": "violet",
+        "default_activity": "Updating agent learnings, skills, and self-improving training effectiveness",
     },
     {
         "id": "intake",
