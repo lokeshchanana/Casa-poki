@@ -319,12 +319,18 @@ async def run_specialist_subagent(
     if not final_output and formatted_outputs:
         final_output = "\n\n".join(formatted_outputs)
 
-    if final_output and not pending_approvals:
-        vector_memory.store_memory(
-            agent_id=target_agent,
-            content=f"Resolution for '{task_desc[:120]}': {final_output[:300]}",
-            category="past_resolution",
+    if final_output and not pending_approvals and task_desc and task_desc.strip():
+        lower_task = task_desc.strip().lower()
+        is_transient = any(
+            kw in lower_task
+            for kw in ("health", "status", "dashboard", "audit", "list ", "check ")
         )
+        if not is_transient:
+            vector_memory.store_memory(
+                agent_id=target_agent,
+                content=f"Resolution for '{task_desc[:80]}': {final_output[:180]}",
+                category="past_resolution",
+            )
 
     return {
         "ok": True,
