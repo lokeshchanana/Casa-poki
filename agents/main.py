@@ -107,6 +107,31 @@ def on_startup() -> None:
     vector_memory.init_vector_memory_db()
     asyncio.create_task(_post_close_scheduler_loop())
     asyncio.create_task(_email_lifecycle_scheduler_loop())
+    asyncio.create_task(_dream_loop_scheduler_loop())
+
+
+async def _dream_loop_scheduler_loop() -> None:
+    """
+    Nightly Dream Loop scheduler for Audrey Chen (auditor): runs every night
+    at 02:30 AM America/Los_Angeles to audit daily agent runs, compact
+    agent_memory.db, and generate per-agent trainings.
+    """
+    import dream_loop
+
+    while True:
+        wait_secs = dream_loop.seconds_until_next_run(target_hour=2, target_minute=30)
+        await asyncio.sleep(wait_secs)
+        try:
+            await dream_loop.run_dream_loop(hours_back=24)
+        except Exception:
+            pass
+
+
+@app.post("/api/manager/dream-loop/run")
+async def trigger_dream_loop(hours_back: int = 24) -> dict:
+    import dream_loop
+
+    return await dream_loop.run_dream_loop(hours_back=hours_back)
 
 
 async def _email_lifecycle_scheduler_loop() -> None:
