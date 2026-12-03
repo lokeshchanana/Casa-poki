@@ -183,27 +183,29 @@ async def poll_and_import_session(session_id: str) -> Dict[str, Any]:
 async def import_shared_album(
     album_url: str,
     subject_tag: str = "loki_and_poki",
-    max_photos: int = 15,
+    max_photos: int = 60,
+    label: str = "Loki & Poki Album",
 ) -> Dict[str, Any]:
     """
-    Zero-OAuth 5-second importer for public Google Photos shared album links
+    Zero-OAuth importer for public Google Photos shared album links
     (e.g., https://photos.app.goo.gl/... or https://photos.google.com/share/...).
     Extracts full-res lh3.googleusercontent.com/pw/ image URLs, downloads &
-    deduplicates into /tank/social/photos/, and catalogs them with subject_tag
-    (loki, poki, loki_and_poki, neighborhood, home).
+    deduplicates into /tank/social/photos/, saves the album URL for 1-click re-sync,
+    and catalogs photos with subject_tag (loki, poki, loki_and_poki, neighborhood, home).
     """
     import hashlib
     import re
+    import social_db
 
     url = (album_url or "").strip()
     if not url.startswith(("https://photos.app.goo.gl/", "https://photos.google.com/")):
         return {"ok": False, "error": "Please provide a valid Google Photos share link (photos.app.goo.gl or photos.google.com)."}
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
     }
     try:
-        async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=35.0, follow_redirects=True) as client:
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
             html = resp.text
@@ -220,6 +222,7 @@ async def import_shared_album(
             photo_dir = os.path.join(SOCIAL_DIR, "photos")
             os.makedirs(photo_dir, exist_ok=True)
             imported: List[Dict[str, Any]] = []
+            new_downloads = 0
 
             for idx, base_u in enumerate(unique_urls):
                 dl_url = f"{base_u}=w1600"
@@ -236,6 +239,7 @@ async def import_shared_album(
                 if not os.path.exists(fpath):
                     with open(fpath, "wb") as f:
                         f.write(img_r.content)
+                    new_downloads += 1
                 pretty_subj = subject_tag.replace("_", " ").title()
                 asset = register_media_asset(
                     asset_type="photo",
@@ -247,6 +251,18 @@ async def import_shared_album(
                     approval_status="APPROVED",
                 )
                 imported.append(asset)
-            return {"ok": True, "imported_count": len(imported), "imported": imported}
+            saved_album = social_db.save_shared_album(
+                album_url=url,
+                label=label,
+                subject_tag=subject_tag,
+                photo_count=len(imported),
+            )
+            return {
+                "ok": True,
+                "imported_count": len(imported),
+                "new_downloads": new_downloads,
+                "album": saved_album,
+                "imported": imported,
+            }
     except Exception as e:
         return {"ok": False, "error": str(e)}

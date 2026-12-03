@@ -1,0 +1,12 @@
+[Unit]
+Description=Social Media Team v3 — 2x Daily WA RSS Gather & Editorial Council Timer (08:00 & 15:30 PT)
+Requires=social-rss-gather.service
+
+[Timer]
+OnCalendar=*-*-* 08:00:00
+OnCalendar=*-*-* 15:30:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

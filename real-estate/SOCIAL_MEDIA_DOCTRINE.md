@@ -1,46 +1,28 @@
-# Lokesh Chanana (Loki) — Independent Social Media Doctrine (v2.0)
+# Lokesh Chanana (Loki) — Independent Social Media Doctrine (v3.0)
 
-> **Purpose:** This doctrine governs **social media content ONLY** (Instagram, Facebook, X/Twitter, Google Business Profile). It is intentionally **independent** from the website & print brochure guide (`BRAND_GUIDELINES.md`). Print flyers are designed to be handed across a counter; social posts must **stop a fast-scrolling thumb in 1.2 seconds**, earn **DM Shares (Sends per Reach)**, and earn **Saves**.
-
----
-
-## 1. The Anti-Brochure Manifesto
-1. **Stop Looking Like a Real Estate Ad:** No generic "Just Listed!" templates, no giant corporate letterhead banners on Slide 1, and no stiff press-release copy.
-2. **Sound Like the Sharpest, Warmest Neighbor in Greater Seattle:** Write like a smart local friend texting you the exact math, neighborhood trade-offs, and inspection gotchas nobody else explains.
-3. **Mandatory Point of View (PoV):** Every post must take a clear, useful, grounded stance backed by real dated WA/Puget Sound numbers or lived local insight. Never publish generic "the market is interesting" fluff.
-4. **Zero AI Slop & Zero AI Sound:** Static graphics and carousels only until Lokesh's real voice model is ready. Zero em dashes (`—`), zero *"It's not X, it's Y"*, zero *"No X, no Y, no Z"*, zero *"delve / unlock / game-changer / let that sink in"*, zero invented placeholder stats.
-5. **Smart Legal Compliance Without Killing Slide 1:** Put only a subtle handle (`@lokeshchanana_re`) on Slide 1 so the cover hits cleanly; put WA RCW 18.85 brokerage credit (`Lokesh Chanana (Loki) • Real Broker LLC`) cleanly on the **final CTA slide and caption** (plus `Listed by [Agent] | [Brokerage]` whenever highlighting another agent's listing). Always follow Federal Fair Housing rules.
+> **Purpose:** Governs **social media content ONLY** (X/Twitter, Instagram, Facebook, Google Business Profile) across **Washington State — King, Pierce, Thurston, and Snohomish Counties**. Completely decoupled from print brochures.
 
 ---
 
-## 2. Algorithm North Star (2025/2026)
-- **#1 Metric — Sends per Reach (DM Shares):** Engineered via neighborhood comparisons, "what $X actually buys," and relatable homeowner truths couples DM each other.
-- **#2 Metric — Saves (Reference Value):** Engineered via exact local math, closing-cost checklists, PNW home-maintenance/inspection pitfalls, and 6–8 slide step-by-step playbooks.
-- **#3 Metric — Swipe Completion & Comments:** Slide 1 acts as a standalone feed hook; interior slides deliver **one crisp idea per slide (≤28 words)**; final slide uses a **Double CTA** (*Save for later* + *Comment a keyword or DM*).
+## 1. Zero-Hallucination News Integrity (Non-Negotiable)
+1. **Sole Source of Market Updates:** Every market, inventory, zoning, or mortgage-rate post MUST come exclusively from Devon Brooks' prioritized, date-verified **Washington State Real Estate RSS Registry** (`NWMLS`, `Seattle Times Real Estate`, `SKCR`, `TPCAR`, `Mortgage News Daily`, `UW Runstad WCRER`, `The Urbanist`, county papers across King/Pierce/Thurston/Snohomish, and WA policy feeds).
+2. **Strict Freshness Windows:** Mortgage rate stories expire at **48 hours**; county & WA housing news expires at **7 days**; official monthly/quarterly reports (`NWMLS` / `WCRER`) expire at **35 days** and must explicitly cite the report month. Undated articles are automatically rejected.
+3. **Mandatory Source Citation & Hard Fact-Check Gate:** Every market post cites its source publication + date cleanly and passes Audrey Chen's claim-by-claim + numeric cross-check against the exact ingested RSS text. Unverified drafts are hard-blocked before entering the Approval Queue.
 
 ---
 
-## 3. Five Client-Useful Content Pillars
-| Pillar | Mix | Primary Goal | Real Greater Seattle Examples |
-| :--- | :---: | :--- | :--- |
-| **1. Real Local Math & Hidden Costs** | `30%` | Saves | *"What a $750k home in Kent vs. Bothell ACTUALLY costs per month"*, *"WA Closing Costs & Excise Tax Explained"* |
-| **2. Neighborhood Reality & Trade-Offs** | `25%` | DM Shares | *"Eastside Light Rail 2-Line: 4 pockets still under $850k"*, *"Renton Highlands vs. Maple Valley commute & yards"* |
-| **3. Buyer & Homeowner Protection** | `20%` | Saves / Authority | *"5 PNW Inspection Red Flags (crawlspaces, moss roofs, 1970s sewer scopes, oil tanks)"*, *"Seller prep ROI under $5k"* |
-| **4. Loki + Poki Local PNW Life** | `15%` | Human Trust | Real photos of **Lokesh & Poki** — *"Poki's 5-Point Backyard Test"*, dog-friendly Seattle/Eastside parks & coffee spots, behind-the-scenes open houses |
-| **5. Data vs. National Headlines** | `10%` | Comments / Reach | Calmly debunking national housing clickbait with real King/Pierce/Snohomish data (**Rant Callout + Fairness Pivot**) |
+## 2. Channel-Native Best Practices & Smart Cadence
+| Channel | Cadence | Format | Key Rules |
+| :--- | :--- | :--- | :--- |
+| **X / Twitter** | **Fluid** (decided by Editorial Council; 0 on quiet days, multiple spaced ≥75m apart on big news days) | **Text-Only OR Visual** (chosen per story) | Specific claim in first 8 words, topic in first 10 words, ≤280 chars, 0–2 hashtags max, **zero Lokesh/Real Broker signature**, cite source naturally. |
+| **Instagram** | **2–3 posts/week** (extra allowed only for `importance ≥ 9.0` WA breaking news) | **Always Visually Appealing** (4:5 single editorial poster, compact 3–5 slide story, AI artwork, or Loki & Poki photo) | 3–5 localized WA hashtags (IG official max 5), `Lokesh Chanana (Loki) \| Real Broker LLC` in caption, zero fake UI buttons or unbacked download offers. |
+| **IG Reminder / Engagement Posts** | **Far and few in-between** (≥5-day cooldown, gap-filler ONLY when weekly IG < 2–3 and RSS is light) | Visually engaging Humor or Western WA Local Update | Relatable realtor/buyer/seller or Loki & Poki humor, OR real Western WA local updates from vetted local lifestyle RSS feeds. |
+| **GBP Local Drop** | On-demand | 4:3 (`1200×900`) exported to Google Drive for Gemini Web | Zero phone numbers in GBP copy/graphics; direct to `lokeshchanana.com`. |
 
 ---
 
-## 4. Five Social-Native Visual Archetypes (Plus GBP Local SEO Drop)
-Rendered via **Headless Chromium HTML5/CSS3** (`agents/social_html_studio.py`) — flexible, crisp, zero text clipping, NOT rigid brochure boxes:
-1. **`viral_carousel` (`1080×1350`, 5–8 slides):** Built on the 5 proven carousel frameworks (*Value-Stack*, *Problem-Proof*, *Hack List*, *Rant Callout*, *Demo Walkthrough*). High-contrast editorial typography, top swipe progress bar, inline SVG comparison bars, max 28 words/slide, Double-CTA close.
-2. **`editorial_photo` (`1080×1350`):** Full-bleed authentic photo of **Loki, Poki, or a Puget Sound neighborhood** with subtle bottom cinematic vignette and bold magazine-style typography.
-3. **`data_infographic` (`1080×1350` or `1080×1920`):** Modern data-story layout with verified dated WA county numbers, crisp inline SVG charts, source citation, and Lokesh's **approved transparent 2D Vector Avatar** positioned cleanly with CSS.
-4. **`native_notes` (`1080×1350` / `1200×675`):** Minimalist Apple Notes / social-card format for contrarian truths, myth-busters, and X/Twitter posts — feels like real human advice, anti-AI-slop.
-5. **`loki_poki_story` (`1080×1920`):** Warm Polaroid/film-frame Story card featuring real **Loki & Poki** photos inside vertical safe zones (`y: 250–1520`) with a conversational poll or question prompt.
-6. **`gbp_post` (`1200×900` 4:3 + Google Drive Drop):** Hyper-local Google Business Profile update with WA city keywords + 4:3 visual exported to Google Drive (`Casa-Poki GBP Ready To Post`) so Gemini Web can publish it directly to GBP.
-
----
-
-## 5. Flexibility Rule (Anti-Rigidity)
-These archetypes are **starting accelerators, not cages**. Lokesh can trigger a freeform brief at any time (any neighborhood, any spontaneous photo of Poki, any breaking news angle), and Maya Reyes can adapt slide count, tone, and archetype dynamically based on Episodic Feedback Memory and live analytics.
+## 3. Anti-Monotony Visual Studio
+- **Never use repetitive fixed flashcards or 8-slide PPT decks.**
+- Leo Bennett rotates across **8 distinct PNW editorial visual moods** (*PNW Magazine Cover*, *Newsprint Pull-Quote*, *Emerald Swiss Data Poster*, *Puget Fog Minimalist*, *Warm Cedar & Sand*, *Illustrated Humor Panel*, *Puget Dusk Spotlight*, *Polaroid PNW Scrapbook*) and never repeats any of the last 4 styles.
+- Combines **bespoke per-post HTML5/CSS3/SVG art direction**, **runtime AI-generated editorial illustrations**, **12 fairly-rotated transparent 2D Loki vector poses**, and **authentic Loki & Poki photos** synced from Lokesh's Google Photos shared album.
+- **Static visuals only (zero AI sound/voice)** and **100% human-in-the-loop approval** before anything publishes.

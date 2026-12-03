@@ -1,40 +1,168 @@
 """
-Leo Bennett v2 — Headless Chromium HTML5/CSS3 Visual Rendering Engine
-=====================================================================
-Implements the Independent Social Media Doctrine (`SOCIAL_MEDIA_DOCTRINE.md`):
-Renders crisp, modern, social-native PNGs via Playwright + Chromium across
-all 5 Social Archetypes + Google Business Profile (`gbp_post` 1200x900):
-
-  1. `viral_carousel`   (1080x1350 4:5 multi-slide — Value-Stack / Hack List / Rant Callout / Comparison)
-  2. `editorial_photo`  (1080x1350 4:5 full-bleed Loki/Poki/PNW photo + cinematic vignette + bold hook)
-  3. `data_infographic` (1080x1350 4:5 or 1080x1920 9:16 — real SVG bars + dated source + 2D Vector Loki)
-  4. `native_notes`     (1080x1350 4:5 or 1200x675 16:9 — minimalist Apple Notes / smart-friend card)
-  5. `loki_poki_story`  (1080x1920 9:16 — Polaroid frame for Loki & Poki + safe-zone poll sticker)
-  6. `gbp_post`         (1200x900 4:3 — hyper-local WA update optimized for Google Business Profile)
-
-Gracefully falls back to `social_studio.py` (Pillow) if Chromium is unavailable.
+Leo Bennett v3 — Non-Monotonous Bespoke Visual Studio & Headless Chromium Renderer
+==================================================================================
+Eliminates repetitive fixed templates & boxy "flashcard/PPT" designs via three engines:
+  1. Dynamic Per-Post Art Direction (`render_bespoke_creative_html`):
+     Leo Bennett crafts bespoke, one-of-a-kind HTML5/CSS3/inline-SVG visual layouts per
+     post across 8+ distinct editorial visual moods (never repeating the last 4 styles).
+  2. Runtime AI Image Generation (`generate_bespoke_social_image`):
+     Generates original PNW editorial illustrations / humor artwork via `agy` saved to
+     `/tank/social/generated/` and composites crisp magazine typography over them.
+  3. Multi-Theme Editorial Renderers (with Loki & Poki real photos + 12 expressive
+     transparent 2D Loki vector avatars) — ZERO fake UI buttons, ZERO PPT bloat.
 """
 
+import asyncio
 import base64
 import html
+import json
 import logging
-import re
 import os
+import random
+import re
+import shutil
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("social_html_studio")
 
 SOCIAL_DIR = os.environ.get("SOCIAL_STORAGE_DIR", "/tank/social")
 RENDERS_DIR = os.path.join(SOCIAL_DIR, "renders")
+GENERATED_DIR = os.path.join(SOCIAL_DIR, "generated")
 FONTS_DIR = os.path.join(SOCIAL_DIR, "fonts")
 CHROMIUM_PATH = os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium")
+AGY_PATH = os.environ.get("AGY_PATH", "/usr/local/bin/agy")
+AGY_SANDBOX_CWD = "/tmp/agy_agent_empty"
+os.makedirs(AGY_SANDBOX_CWD, exist_ok=True)
 
 PUBLIC_DIR = (
     "/workspace/real-estate-public"
     if os.path.isdir("/workspace/real-estate-public")
     else "/home/lokesh/Casa-poki/real-estate/public"
 )
+
+# Diverse PNW Editorial Palettes & Style Moods (rotates cleanly to avoid monotony)
+VISUAL_STYLES: List[Dict[str, Any]] = [
+    {
+        "id": "pnw_magazine_editorial",
+        "label": "PNW Magazine Cover",
+        "bg": "#111D25",
+        "surface": "#182934",
+        "ink": "#F7F4EE",
+        "muted": "#B5C4CE",
+        "accent": "#E8B95B",
+        "accent2": "#59B88F",
+        "vibe": "Warm Architectural Digest / Seattle magazine cover with bold editorial serif contrast",
+    },
+    {
+        "id": "warm_newsprint_pullquote",
+        "label": "Newsprint Pull-Quote",
+        "bg": "#F4EFE6",
+        "surface": "#FFFFFF",
+        "ink": "#16202A",
+        "muted": "#5A6772",
+        "accent": "#B85C38",
+        "accent2": "#2A6B57",
+        "vibe": "Tactile Sunday newspaper / Kinfolk editorial pull-quote with hairline dividers and crisp masthead stamp",
+    },
+    {
+        "id": "emerald_swiss_data",
+        "label": "Emerald Swiss Data Poster",
+        "bg": "#0F2922",
+        "surface": "#16382F",
+        "ink": "#F6F7F4",
+        "muted": "#A9C4BA",
+        "accent": "#7EE0B5",
+        "accent2": "#F4C95D",
+        "vibe": "Clean Swiss typographic data poster with oversized numbers, custom SVG bar/trend sparklines, and generous whitespace",
+    },
+    {
+        "id": "puget_fog_minimalist",
+        "label": "Puget Fog Minimalist",
+        "bg": "#E9EFF2",
+        "surface": "#FFFFFF",
+        "ink": "#13222E",
+        "muted": "#516473",
+        "accent": "#22668D",
+        "accent2": "#D97742",
+        "vibe": "Airy Pacific Northwest coastal mist minimalism with calm slate typography and clean asymmetric geometry",
+    },
+    {
+        "id": "terracotta_warm_story",
+        "label": "Warm Cedar & Sand",
+        "bg": "#FAF3E8",
+        "surface": "#FFFDF9",
+        "ink": "#231F1E",
+        "muted": "#6B6059",
+        "accent": "#C85A32",
+        "accent2": "#2E6F5E",
+        "vibe": "Sunlit cedar-and-cream West Coast lifestyle editorial with warm human feel",
+    },
+    {
+        "id": "comic_humor_panel",
+        "label": "Illustrated Humor Panel",
+        "bg": "#FFF8E7",
+        "surface": "#FFFFFF",
+        "ink": "#18222F",
+        "muted": "#52606D",
+        "accent": "#E85D4A",
+        "accent2": "#2D8A68",
+        "vibe": "Playful editorial New Yorker / comic-panel humor layout with expressive speech bubble, crisp dark ink border, and punchy comedic beat",
+    },
+    {
+        "id": "midnight_gold_brief",
+        "label": "Puget Dusk Spotlight",
+        "bg": "#151A26",
+        "surface": "#1F2636",
+        "ink": "#F8F6F0",
+        "muted": "#A3AEBF",
+        "accent": "#F3B65B",
+        "accent2": "#6AC4A6",
+        "vibe": "Sleek evening Puget Sound dusk aesthetic with crisp golden accents and high-contrast pull stats",
+    },
+    {
+        "id": "polaroid_pnw_scrapbook",
+        "label": "Polaroid PNW Scrapbook",
+        "bg": "#202A2E",
+        "surface": "#FAF8F4",
+        "ink": "#172026",
+        "muted": "#606E78",
+        "accent": "#3C9975",
+        "accent2": "#E09F3E",
+        "vibe": "Tactile film-photo Polaroid scrapbook layout ideal for authentic Loki & Poki moments and Western WA local gems",
+    },
+]
+
+STYLE_BY_ID = {s["id"]: s for s in VISUAL_STYLES}
+
+
+def pick_fresh_visual_style(
+    recent_styles: Optional[List[str]] = None,
+    preferred_style: str = "",
+    post_category: str = "market_update",
+    visual_mode: str = "bespoke_html",
+) -> Dict[str, Any]:
+    """Selects a visual mood that NEVER repeats the last 4 posts' visual styles."""
+    recent = set((recent_styles or [])[:4])
+    if preferred_style and preferred_style in STYLE_BY_ID and preferred_style not in recent:
+        return STYLE_BY_ID[preferred_style]
+
+    # Bias natural matches while strictly avoiding recent styles
+    if post_category == "ig_reminder_humor":
+        priority_ids = ["comic_humor_panel", "terracotta_warm_story", "polaroid_pnw_scrapbook", "warm_newsprint_pullquote"]
+    elif post_category == "ig_reminder_local":
+        priority_ids = ["polaroid_pnw_scrapbook", "pnw_magazine_editorial", "terracotta_warm_story", "puget_fog_minimalist"]
+    elif visual_mode == "real_photo":
+        priority_ids = ["pnw_magazine_editorial", "polaroid_pnw_scrapbook", "terracotta_warm_story", "warm_newsprint_pullquote"]
+    else:
+        priority_ids = ["emerald_swiss_data", "warm_newsprint_pullquote", "puget_fog_minimalist", "midnight_gold_brief", "pnw_magazine_editorial", "terracotta_warm_story"]
+
+    for sid in priority_ids:
+        if sid not in recent and sid in STYLE_BY_ID:
+            return STYLE_BY_ID[sid]
+
+    unused = [s for s in VISUAL_STYLES if s["id"] not in recent]
+    return random.choice(unused) if unused else VISUAL_STYLES[0]
 
 
 def _img_data_uri(path: Optional[str]) -> str:
@@ -84,25 +212,36 @@ def _esc(val: Any) -> str:
     return html.escape(str(val or ""))
 
 
-def _highlight_cover_headline(text: str) -> str:
-    """Highlight 1-2 power words (numbers, $ amounts, or final punch words) in warm gold/mint for scroll-stop contrast."""
+def _highlight_cover_headline(text: str, accent: str = "#F6C453") -> str:
     raw = str(text or "").strip()
     if not raw:
         return ""
-    m = re.search(r"(\$[\d,]+[kKmM]?|\d+(?:\.\d+)?%?|\b(?:Seattle|Bellevue|Eastside|King County|Kirkland|Redmond|Bothell|Renton|Kent|Poki)\b)", raw, re.I)
+    m = re.search(
+        r"(\$[\d,]+(?:\.\d+)?[kKmM]?|\d+(?:\.\d+)?%?|\b(?:Seattle|Bellevue|Eastside|King County|Pierce County|Thurston County|Snohomish County|Tacoma|Olympia|Everett|Kirkland|Redmond|Bothell|Renton|Kent|Poki)\b)",
+        raw,
+        re.I,
+    )
     if m:
         s, e = m.span()
-        return (
-            f"{_esc(raw[:s])}"
-            f'<span style="color:#F6C453;text-decoration:underline;text-decoration-color:rgba(246,196,83,0.45);text-underline-offset:10px;">{_esc(raw[s:e])}</span>'
-            f"{_esc(raw[e:])}"
-        )
+        return f'{_esc(raw[:s])}<span style="color:{accent};">{_esc(raw[s:e])}</span>{_esc(raw[e:])}'
     words = raw.split()
     if len(words) >= 4:
-        head = " ".join(words[:-2])
-        tail = " ".join(words[-2:])
-        return f'{_esc(head)} <span style="color:#A7E8C9;">{_esc(tail)}</span>'
+        return f'{_esc(" ".join(words[:-2]))} <span style="color:{accent};">{_esc(" ".join(words[-2:]))}</span>'
     return _esc(raw)
+
+
+def _base_head(width: int, height: int, extra_css: str = "") -> str:
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+{_font_css()}
+* {{ box-sizing: border-box; margin: 0; padding: 0; }}
+html, body {{
+  width: {width}px; height: {height}px; overflow: hidden;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}}
+{extra_css}
+</style></head>"""
 
 
 async def _render_html_pages(html_docs: List[str], width: int, height: int, prefix: str) -> List[str]:
@@ -135,22 +274,365 @@ async def _render_html_pages(html_docs: List[str], width: int, height: int, pref
     return outputs
 
 
-def _base_head(width: int, height: int, extra_css: str = "") -> str:
-    return f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><style>
-{_font_css()}
-* {{ box-sizing: border-box; margin: 0; padding: 0; }}
-html, body {{
-  width: {width}px; height: {height}px; overflow: hidden;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}}
-{extra_css}
-</style></head>"""
+def _sanitize_bespoke_fragment(fragment: str) -> str:
+    """Strip unsafe scripts or external network calls from LLM-authored HTML fragments."""
+    cleaned = re.sub(r"<script[\s\S]*?</script>", "", fragment or "", flags=re.I)
+    cleaned = re.sub(r"on[a-z]+\s*=\s*(['\"]).*?\1", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"url\(['\"]?https?://[^)'\"]+['\"]?\)", "none", cleaned, flags=re.I)
+    cleaned = re.sub(r"<img[^>]+src=['\"]https?://[^'\"]+['\"][^>]*>", "", cleaned, flags=re.I)
+    return cleaned.strip()
 
 
 # ------------------------------------------------------------------------------
-# Archetype 1: Viral Swipe Carousel (1080x1350 — Independent Social Doctrine)
+# Engine 1: Bespoke Dynamic Per-Post Art Direction via agy -> Chromium Retina PNG
+# ------------------------------------------------------------------------------
+
+async def render_bespoke_creative_html(
+    headline: str,
+    subheadline: str,
+    key_points: List[str],
+    style: Dict[str, Any],
+    width: int = 1080,
+    height: int = 1350,
+    visual_path: Optional[str] = None,
+    visual_mode: str = "animated_avatar",
+    source_note: str = "",
+    kicker: str = "WASHINGTON REAL ESTATE",
+    art_direction_hint: str = "",
+    platform: str = "instagram_post",
+    use_agy: bool = True,
+) -> Optional[str]:
+    """
+    Generates a genuinely unique, one-of-a-kind HTML5/CSS3/inline-SVG composition for THIS post
+    using Leo Bennett (`agy`), avoiding repetitive templates. Returns path to rendered PNG or None.
+    """
+    if not use_agy or not os.path.exists(AGY_PATH):
+        return None
+
+    img_uri = _img_data_uri(visual_path)
+    profile_uri = _img_data_uri(os.path.join(PUBLIC_DIR, "loki-profile.jpg"))
+    is_twitter = platform == "twitter"
+
+    visual_instructions = ""
+    if img_uri:
+        if visual_mode == "real_photo" or visual_mode == "ai_generated":
+            visual_instructions = (
+                "An authentic photo/artwork is available via placeholder `{{VISUAL_URI}}`. "
+                "Feature it prominently (full-bleed with tasteful scrim, magazine frame, diagonal split, or Polaroid — vary the composition!). "
+                "NEVER squash or distort aspect ratio (always use object-fit:cover or background-size:cover), and ALWAYS use `object-position: center 20%` (or `background-position: center 20%`) so people's and Poki's heads/foreheads are NEVER cropped off!"
+            )
+        else:
+            visual_instructions = (
+                "A crisp transparent-background 2D vector illustration of Lokesh (Loki) is available via `{{VISUAL_URI}}`. "
+                "Integrate `<img src=\"{{VISUAL_URI}}\" style=\"object-fit:contain;...\" />` cleanly so it complements typography without overlapping or hiding any text!"
+            )
+    else:
+        visual_instructions = (
+            "No photo/avatar is attached — design a museum-grade typographic + custom inline `<svg>` editorial composition "
+            "(subtle geometric shapes, minimal PNW mountain/skyline accent, crisp custom SVG chart or callout graphic)."
+        )
+
+    footer_rule = (
+        "X/TWITTER RULE: Do NOT put Lokesh Chanana or Real Broker LLC signature on the graphic. Keep only a subtle `@lokeshchanana_re` and the verified source credit."
+        if is_twitter
+        else "Keep top clean with `@lokeshchanana_re` (no heavy letterhead logo box). Place a subtle, refined footer line with source credit (if provided) and `Lokesh Chanana (Loki) • Real Broker LLC`."
+    )
+
+    points_txt = "\n".join(f"- {p}" for p in key_points[:4]) if key_points else "- Keep layout airy with generous breathing room."
+    source_rule = f"Verified Source Credit to display subtly: `Source: {source_note}`" if source_note else "No external source needed (engagement/humor post)."
+
+    prompt = f"""You are Leo Bennett, award-winning Editorial Visual Designer for Lokesh Chanana Real Estate (Greater Seattle / Puget Sound, WA).
+Create a ONE-OF-A-KIND, visually striking HTML+CSS+inline-SVG social media artwork rendered at EXACTLY {width}x{height}px.
+
+ANTI-MONOTONY & QUALITY RULES:
+- DO NOT make it look like a boring flashcard, generic Canva box, or PowerPoint slide!
+- Think Architectural Digest, New York Times Graphics, Kinfolk, or New Yorker editorial design.
+- NO fake UI buttons (NEVER draw fake "Save & Send" or "Comment GUIDE" buttons!).
+- Ensure generous whitespace, bold typographic hierarchy (`'Playfair Display'` serif + `'Plus Jakarta Sans'` sans-serif are pre-loaded), ZERO clipped text, and ZERO overlapping text.
+- Use ONLY inline CSS & inline `<svg>` (NO external URLs, NO `<script>`, NO Google Fonts `<link>`).
+- Use `{{VISUAL_URI}}` for the main visual (if instructed) and `{{PROFILE_URI}}` optionally for a tiny circular avatar badge.
+
+VISUAL MOOD FOR THIS POST:
+- Style ID: {style['id']} ({style['label']})
+- Aesthetic direction: {style['vibe']}
+- Palette: bg={style['bg']}, surface={style['surface']}, ink={style['ink']}, muted={style['muted']}, accent={style['accent']}, accent2={style['accent2']}
+- Extra art direction from team: {art_direction_hint or 'Surprise us with crisp modern editorial balance.'}
+
+{visual_instructions}
+{footer_rule}
+{source_rule}
+
+CONTENT TO VISUALIZE:
+- Kicker tag: {kicker}
+- Main Headline: {headline}
+- Subheadline / Punchline: {subheadline}
+- Key points / data beats:
+{points_txt}
+
+Return ONLY a JSON object with a single key `body_html` containing the inner HTML of `<body style="...">...</body>` (must be a complete `<body ...>...</body>` element sized {width}x{height}px):
+```json
+{{"body_html": "<body style=\\"...\\">...</body>"}}
+```"""
+
+    cmd = [
+        AGY_PATH,
+        "-p", prompt,
+        "--output-format", "json",
+        "--model", os.environ.get("AGY_MODEL_BALANCED", "gemini-4-hydrogen-medium"),
+        "--disable-slash-commands",
+        "--dangerously-skip-permissions",
+    ]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=AGY_SANDBOX_CWD,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=75)
+        raw = stdout.decode("utf-8", errors="ignore").strip()
+        if not raw:
+            return None
+        outer = json.loads(raw)
+        resp_text = outer.get("response") or raw
+        m = re.search(r"```json\s*(\{[\s\S]*?\})\s*```", resp_text)
+        blob = m.group(1) if m else resp_text[resp_text.find("{") : resp_text.rfind("}") + 1]
+        data = json.loads(blob)
+        body_html = _sanitize_bespoke_fragment(data.get("body_html") or "")
+        if not body_html or "<body" not in body_html.lower():
+            return None
+
+        # Inject local data URIs safely
+        body_html = body_html.replace("{{VISUAL_URI}}", img_uri).replace("{{PROFILE_URI}}", profile_uri)
+        # Ensure we didn't leave empty src="" broken img icons if no visual was provided
+        if not img_uri:
+            body_html = re.sub(r'<img[^>]*src=["\']\s*["\'][^>]*>', "", body_html, flags=re.I)
+
+        full_doc = f"{_base_head(width, height)}\n{body_html}\n</html>"
+        paths = await _render_html_pages([full_doc], width, height, f"bespoke_{style['id'][:12]}")
+        return paths[0] if paths else None
+    except Exception as e:
+        logger.warning(f"Bespoke creative HTML render skipped, using multi-theme fallback: {e}")
+        return None
+
+
+# ------------------------------------------------------------------------------
+# Engine 2: Runtime AI Image Generation via agy (`image-generator` subagent)
+# ------------------------------------------------------------------------------
+
+async def generate_bespoke_social_image(
+    image_prompt: str,
+    aspect_hint: str = "4:5 vertical editorial",
+    timeout_sec: int = 95,
+) -> Optional[str]:
+    """
+    Asks `agy` to generate a bespoke, text-free original illustration/editorial scene
+    via its built-in `image-generator` subagent and copies it into `/tank/social/generated/`.
+    """
+    if not image_prompt or not os.path.exists(AGY_PATH):
+        return None
+    os.makedirs(GENERATED_DIR, exist_ok=True)
+    slug = f"ai_art_{uuid.uuid4().hex[:10]}"
+
+    prompt = (
+        f"Use your `image-generator` subagent to generate a single crisp, tasteful {aspect_hint} illustration/scene "
+        f"with ZERO embedded text, ZERO watermarks, and ZERO distorted faces.\n"
+        f"Visual Brief: {image_prompt}\n"
+        f"Reply ONLY with a JSON object containing the exact absolute file path returned by image-generator: "
+        f'{{"image_path": "/absolute/path/to/generated.jpg"}}'
+    )
+    cmd = [
+        AGY_PATH,
+        "-p", prompt,
+        "--output-format", "json",
+        "--model", os.environ.get("AGY_MODEL_FAST", "gemini-4-hydrogen-medium"),
+        "--disable-slash-commands",
+        "--dangerously-skip-permissions",
+    ]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=AGY_SANDBOX_CWD,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        raw = stdout.decode("utf-8", errors="ignore").strip()
+        if not raw:
+            return None
+        outer = json.loads(raw)
+        resp_text = outer.get("response") or raw
+        m = re.search(r"```json\s*(\{[\s\S]*?\})\s*```", resp_text)
+        blob = m.group(1) if m else resp_text[resp_text.find("{") : resp_text.rfind("}") + 1]
+        data = json.loads(blob)
+        src_path = (data.get("image_path") or "").strip()
+        if src_path and os.path.exists(src_path):
+            ext = os.path.splitext(src_path)[1].lower() or ".jpg"
+            dest = os.path.join(GENERATED_DIR, f"{slug}{ext}")
+            shutil.copy2(src_path, dest)
+            return dest
+    except Exception as e:
+        logger.warning(f"Runtime AI image generation skipped: {e}")
+    return None
+
+
+# ------------------------------------------------------------------------------
+# Engine 3: Multi-Theme High-Craft Editorial Fallbacks (No Monotonous Boxy Cards)
+# ------------------------------------------------------------------------------
+
+async def render_editorial_poster_html(
+    kicker: str,
+    headline: str,
+    subheadline: str,
+    bullets: List[str],
+    style: Optional[Dict[str, Any]] = None,
+    visual_path: Optional[str] = None,
+    visual_mode: str = "animated_avatar",
+    source_note: str = "",
+    landscape: bool = False,
+    omit_signature: bool = False,
+) -> str:
+    """
+    Flexible multi-theme single-frame editorial visual (4:5 IG or 16:9 X).
+    Adapts layout dynamically based on style (`comic_humor_panel`, `warm_newsprint_pullquote`,
+    `pnw_magazine_editorial`, `emerald_swiss_data`, `polaroid_pnw_scrapbook`, etc.).
+    """
+    st = style or VISUAL_STYLES[0]
+    W, H = (1200, 675) if landscape else (1080, 1350)
+    img_uri = _img_data_uri(visual_path)
+    profile_uri = _img_data_uri(os.path.join(PUBLIC_DIR, "loki-profile.jpg"))
+    sid = st["id"]
+
+    # Comic / Humor Panel Layout
+    if sid == "comic_humor_panel" and not landscape:
+        char_html = ""
+        if img_uri and visual_mode in ("real_photo", "ai_generated"):
+            char_html = f'<div style="width:100%;height:560px;border-radius:20px;border:4px solid #18222F;background:url(\'{img_uri}\') center 25%/cover no-repeat;box-shadow:10px 10px 0 #18222F;"></div>'
+        elif img_uri:
+            char_html = f'<div style="display:flex;justify-content:center;align-items:flex-end;height:520px;background:#FFFDF7;border:4px solid #18222F;border-radius:20px;box-shadow:10px 10px 0 #18222F;overflow:hidden;"><img src="{img_uri}" style="height:490px;object-fit:contain;" /></div>'
+
+        punch = subheadline or (bullets[0] if bullets else "")
+        doc = f"""{_base_head(W, H)}
+        <body style="background:{st['bg']};color:{st['ink']};padding:56px;display:flex;flex-direction:column;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="background:{st['accent']};color:#FFFFFF;padding:10px 22px;border-radius:999px;font-size:19px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;border:3px solid #18222F;">{_esc(kicker)}</span>
+            <span style="font-size:21px;font-weight:700;color:{st['muted']};">@lokeshchanana_re</span>
+          </div>
+
+          <div style="background:#FFFFFF;border:4px solid #18222F;border-radius:26px;padding:38px 42px;box-shadow:10px 10px 0 #18222F;position:relative;">
+            <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:56px;line-height:1.08;font-weight:700;color:{st['ink']};">
+              {_esc(headline)}
+            </h1>
+            {f'<p style="margin-top:18px;font-size:28px;line-height:1.38;color:{st["muted"]};font-weight:500;">{_esc(punch)}</p>' if punch else ''}
+          </div>
+
+          {char_html}
+
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:700;color:{st['muted']};border-top:2px solid rgba(24,34,47,0.16);padding-top:18px;">
+            <span>{'' if omit_signature else 'Lokesh Chanana (Loki) • Real Broker LLC'}</span>
+            <span>{_esc(source_note) if source_note else 'Western Washington Real Estate'}</span>
+          </div>
+        </body></html>"""
+        return (await _render_html_pages([doc], W, H, "editorial_comic"))[0]
+
+    # Newsprint Pull-Quote Layout
+    if sid == "warm_newsprint_pullquote":
+        pts_html = "".join(
+            f'<div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:{14 if landscape else 22}px;font-size:{22 if landscape else 28}px;line-height:1.38;color:{st["ink"]};">'
+            f'<span style="color:{st["accent"]};font-weight:800;">●</span><span>{_esc(b)}</span></div>'
+            for b in bullets[: (2 if landscape else 3)]
+        )
+        side_img = ""
+        if img_uri:
+            if visual_mode in ("real_photo", "ai_generated"):
+                side_img = f'<div style="width:{"340px" if landscape else "100%"};height:{"100%" if landscape else "320px"};border-radius:14px;background:url(\'{img_uri}\') center 25%/cover no-repeat;flex-shrink:0;"></div>'
+            else:
+                side_img = f'<img src="{img_uri}" style="position:absolute;right:24px;bottom:{"56px" if landscape else "90px"};height:{"430px" if landscape else "490px"};object-fit:contain;pointer-events:none;" />'
+
+        doc = f"""{_base_head(W, H)}
+        <body style="position:relative;background:{st['bg']};color:{st['ink']};padding:{42 if landscape else 64}px;display:flex;flex-direction:column;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid {st['ink']};padding-bottom:16px;">
+            <span style="font-size:19px;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:{st['accent']};">{_esc(kicker)}</span>
+            <span style="font-size:19px;font-weight:600;color:{st['muted']};">@lokeshchanana_re</span>
+          </div>
+
+          <div style="display:flex;flex-direction:{"row" if (landscape and visual_mode in ("real_photo","ai_generated") and img_uri) else "column"};gap:32px;flex:1;justify-content:center;padding:24px 0;max-width:{"680px" if (img_uri and visual_mode == "animated_avatar") else "100%"};">
+            <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+              <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:{44 if landscape else 66}px;line-height:1.06;font-weight:700;margin-bottom:20px;">
+                {_highlight_cover_headline(headline, st['accent'])}
+              </h1>
+              {f'<p style="font-size:{22 if landscape else 29}px;line-height:1.4;color:{st["muted"]};margin-bottom:22px;">{_esc(subheadline)}</p>' if subheadline else ''}
+              {pts_html}
+            </div>
+            {side_img if visual_mode in ("real_photo", "ai_generated") else ''}
+          </div>
+          {side_img if visual_mode not in ("real_photo", "ai_generated") else ''}
+
+          <div style="display:flex;justify-content:space-between;align-items:center;border-top:2px solid rgba(22,32,42,0.2);padding-top:16px;font-size:18px;color:{st['muted']};font-weight:600;position:relative;z-index:2;">
+            <span>{'' if omit_signature else 'Lokesh Chanana (Loki) • Real Broker LLC'}</span>
+            <span>{f'Source: {_esc(source_note)}' if source_note else ''}</span>
+          </div>
+        </body></html>"""
+        return (await _render_html_pages([doc], W, H, "editorial_newsprint"))[0]
+
+    # Full-Bleed Magazine Cover / General Multi-Theme Editorial
+    if img_uri and visual_mode in ("real_photo", "ai_generated"):
+        bg_layer = f"""
+        <div style="position:absolute;inset:0;background:url('{img_uri}') center 25%/cover no-repeat;"></div>
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(14,22,30,0.48) 0%, rgba(14,22,30,0.12) 38%, rgba(14,22,30,0.84) 74%, rgba(14,22,30,0.96) 100%);"></div>
+        """
+        ink_c = "#FFFFFF"
+        muted_c = "rgba(255,255,255,0.85)"
+    else:
+        avatar_tag = (
+            f'<img src="{img_uri}" style="position:absolute;right:18px;bottom:{"56px" if landscape else "96px"};height:{"480px" if landscape else "560px"};object-fit:contain;filter:drop-shadow(0 18px 28px rgba(0,0,0,0.32));z-index:2;" />'
+            if img_uri else ""
+        )
+        bg_layer = f"""
+        <div style="position:absolute;inset:0;background:{st['bg']};"></div>
+        <div style="position:absolute;right:-120px;top:-120px;width:540px;height:540px;border-radius:50%;background:{st['accent']};opacity:0.12;"></div>
+        <div style="position:absolute;left:-140px;bottom:-140px;width:460px;height:460px;border-radius:50%;background:{st['accent2']};opacity:0.10;"></div>
+        {avatar_tag}
+        """
+        ink_c = st["ink"]
+        muted_c = st["muted"]
+
+    bullet_blocks = "".join(
+        f'<div style="background:{st["surface"]};border-left:5px solid {st["accent"]};padding:{14 if landscape else 20}px 22px;border-radius:12px;margin-bottom:14px;font-size:{20 if landscape else 25}px;line-height:1.38;color:{st["ink"]};">{_esc(b)}</div>'
+        for b in bullets[: (2 if landscape else 3)]
+    ) if (bullets and visual_mode not in ("real_photo", "ai_generated")) else ""
+
+    doc = f"""{_base_head(W, H)}
+    <body style="position:relative;color:{ink_c};padding:{42 if landscape else 64}px;display:flex;flex-direction:column;justify-content:space-between;">
+      {bg_layer}
+      <div style="position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;">
+        <span style="background:rgba(16,27,36,0.65);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.22);color:{st['accent']};padding:10px 22px;border-radius:999px;font-size:18px;font-weight:800;letter-spacing:0.13em;text-transform:uppercase;">
+          {_esc(kicker)}
+        </span>
+        <span style="font-size:19px;font-weight:600;color:{muted_c};">@lokeshchanana_re</span>
+      </div>
+
+      <div style="position:relative;z-index:3;max-width:{"620px" if (img_uri and visual_mode == "animated_avatar") else "940px"};margin:auto 0;">
+        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:{46 if landscape else 68}px;line-height:1.06;font-weight:700;margin-bottom:20px;color:{ink_c};">
+          {_highlight_cover_headline(headline, st['accent'])}
+        </h1>
+        {f'<p style="font-size:{22 if landscape else 29}px;line-height:1.4;color:{muted_c};margin-bottom:24px;">{_esc(subheadline)}</p>' if subheadline else ''}
+        {bullet_blocks}
+      </div>
+
+      <div style="position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(255,255,255,0.2);padding-top:18px;font-size:18px;color:{muted_c};font-weight:600;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          {f'<img src="{profile_uri}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid {st["accent"]};" />' if (profile_uri and not omit_signature) else ''}
+          <span>{'' if omit_signature else 'Lokesh Chanana (Loki) • Real Broker LLC'}</span>
+        </div>
+        <span>{f'Source: {_esc(source_note)}' if source_note else ''}</span>
+      </div>
+    </body></html>"""
+    return (await _render_html_pages([doc], W, H, f"editorial_{sid[:10]}"))[0]
+
+
+# ------------------------------------------------------------------------------
+# Compact Non-Monotonous Carousel (3-5 Slides Max, Dynamic Theme, ZERO Fake Buttons)
 # ------------------------------------------------------------------------------
 
 async def render_viral_carousel_html(
@@ -160,163 +642,149 @@ async def render_viral_carousel_html(
     slides: List[Dict[str, str]],
     visual_path: Optional[str] = None,
     visual_mode: str = "animated_avatar",
-    cta_keyword: str = "GUIDE",
-    cta_line: str = "Save this for your next home tour. Comment GUIDE or text (801) 860-1052 for the full local worksheet.",
+    cta_keyword: str = "",
+    cta_line: str = "Questions about King, Pierce, Thurston, or Snohomish County? Send me a DM anytime.",
     source_note: str = "",
+    style: Optional[Dict[str, Any]] = None,
 ) -> List[str]:
+    """Compact 3-5 slide editorial carousel with rotating visual themes and ZERO fake UI buttons."""
+    st = style or VISUAL_STYLES[0]
     W, H = 1080, 1350
-    total = len(slides) + 2
+    trimmed_slides = (slides or [])[:3]  # Keep total carousel crisp (Cover + 2-3 points + Close = 4-5 slides max!)
+    total = len(trimmed_slides) + 2
     img_uri = _img_data_uri(visual_path)
     profile_uri = _img_data_uri(os.path.join(PUBLIC_DIR, "loki-profile.jpg"))
     docs: List[str] = []
 
-    # --- Slide 1: High-Contrast Thumb-Stopper (Zero corporate letterhead clutter!) ---
-    cover_visual = ""
-    if img_uri and visual_mode == "real_photo":
+    # Slide 1: Editorial Cover
+    if img_uri and visual_mode in ("real_photo", "ai_generated"):
         cover_visual = f"""
-        <div style="position:absolute;inset:0;background:url('{img_uri}') center/cover no-repeat;"></div>
-        <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(16,27,36,0.35) 0%, rgba(16,27,36,0.65) 55%, rgba(16,27,36,0.95) 100%);"></div>
+        <div style="position:absolute;inset:0;background:url('{img_uri}') center 25%/cover no-repeat;"></div>
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(16,27,36,0.38) 0%, rgba(16,27,36,0.62) 55%, rgba(16,27,36,0.95) 100%);"></div>
         """
+        cover_ink, cover_muted = "#FFFFFF", "rgba(255,255,255,0.86)"
     else:
         avatar_tag = (
-            f'<img src="{img_uri}" style="position:absolute;right:24px;bottom:86px;height:610px;object-fit:contain;filter:drop-shadow(0 18px 28px rgba(0,0,0,0.45));" />'
+            f'<img src="{img_uri}" style="position:absolute;right:20px;bottom:86px;height:590px;object-fit:contain;filter:drop-shadow(0 18px 28px rgba(0,0,0,0.35));" />'
             if img_uri else ""
         )
         cover_visual = f"""
-        <div style="position:absolute;inset:0;background:radial-gradient(circle at 85% 20%, #1F3B4D 0%, #101B24 62%, #0B131A 100%);"></div>
+        <div style="position:absolute;inset:0;background:{st['bg']};"></div>
+        <div style="position:absolute;right:-100px;top:-100px;width:520px;height:520px;border-radius:50%;background:{st['accent']};opacity:0.12;"></div>
         {avatar_tag}
         """
+        cover_ink, cover_muted = st["ink"], st["muted"]
 
     docs.append(f"""{_base_head(W, H)}
-    <body style="position:relative;color:#F9F7F3;display:flex;flex-direction:column;justify-content:space-between;padding:64px;">
+    <body style="position:relative;color:{cover_ink};display:flex;flex-direction:column;justify-content:space-between;padding:64px;">
       {cover_visual}
       <div style="position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;">
-        <div style="display:inline-flex;align-items:center;gap:12px;background:rgba(255,255,255,0.12);backdrop-filter:blur(10px);padding:12px 22px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);font-size:20px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#A7E8C9;">
+        <div style="background:rgba(16,27,36,0.58);backdrop-filter:blur(8px);padding:11px 22px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);font-size:19px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:{st['accent']};">
           {_esc(kicker)}
         </div>
-        <div style="font-size:22px;font-weight:600;color:rgba(249,247,243,0.78);">@lokeshchanana_re</div>
+        <div style="font-size:21px;font-weight:600;color:{cover_muted};">@lokeshchanana_re</div>
       </div>
 
-      <div style="position:relative;z-index:2;max-width:{'620px' if (img_uri and visual_mode != 'real_photo') else '920px'};margin-bottom:44px;">
-        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:74px;line-height:1.06;font-weight:700;letter-spacing:-0.01em;margin-bottom:26px;color:#FFFFFF;">
-          {_highlight_cover_headline(headline)}
+      <div style="position:relative;z-index:2;max-width:{'620px' if (img_uri and visual_mode == 'animated_avatar') else '920px'};margin-bottom:36px;">
+        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:72px;line-height:1.06;font-weight:700;margin-bottom:24px;color:{cover_ink};">
+          {_highlight_cover_headline(headline, st['accent'])}
         </h1>
-        <p style="font-size:30px;line-height:1.38;color:rgba(249,247,243,0.88);font-weight:400;">
+        <p style="font-size:29px;line-height:1.4;color:{cover_muted};">
           {_esc(subheadline)}
         </p>
       </div>
 
-      <div style="position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(255,255,255,0.18);padding-top:26px;">
-        <div style="display:flex;align-items:center;gap:14px;">
-          {f'<img src="{profile_uri}" style="width:50px;height:50px;border-radius:50%;object-fit:cover;border:2px solid #A7E8C9;" />' if profile_uri else ''}
-          <div>
-            <div style="font-size:22px;font-weight:700;color:#FFFFFF;">Lokesh Chanana (Loki)</div>
-            <div style="font-size:18px;color:rgba(249,247,243,0.7);">Greater Seattle Real Estate</div>
-          </div>
-        </div>
-        <div style="background:#2D8A68;color:#FFFFFF;font-size:22px;font-weight:800;padding:14px 28px;border-radius:999px;letter-spacing:0.06em;">
-          SWIPE 01/{total:02d} →
-        </div>
+      <div style="position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(255,255,255,0.18);padding-top:24px;">
+        <div style="font-size:19px;font-weight:600;color:{cover_muted};">{f'Source: {_esc(source_note)}' if source_note else 'Western Washington Real Estate'}</div>
+        <div style="font-size:21px;font-weight:800;color:{st['accent']};letter-spacing:0.08em;">SWIPE 01/{total:02d} →</div>
       </div>
     </body></html>""")
 
-    # --- Interior Slides: One Crisp Idea Per Slide (<=28 words) ---
-    for idx, sl in enumerate(slides):
+    # Interior Slides (2-3 crisp editorial points, clean airy layout, NOT PPT boxes!)
+    light_bg = "#FAF7F2" if st["bg"].startswith(("#0", "#1", "#2")) else st["bg"]
+    for idx, sl in enumerate(trimmed_slides):
         step_num = idx + 2
         pct = int((step_num / total) * 100)
         stat_pill = sl.get("stat") or ""
         stat_html = (
-            f'<div style="display:inline-block;background:#E6F4EE;color:#155E43;font-size:44px;font-weight:800;padding:14px 28px;border-radius:16px;margin-bottom:26px;border:2px solid #B7E4D1;">{_esc(stat_pill)}</div>'
+            f'<div style="font-family:\'Playfair Display\',serif;font-size:78px;font-weight:700;color:{st["accent"] if light_bg != "#FAF7F2" else "#16202A"};line-height:1;margin-bottom:24px;">{_esc(stat_pill)}</div>'
             if stat_pill else ""
         )
         takeaway = sl.get("takeaway") or ""
         takeaway_html = (
-            f'<div style="margin-top:34px;padding:24px 28px;background:#101B24;color:#F9F7F3;border-radius:18px;font-size:25px;line-height:1.4;border-left:8px solid #2D8A68;"><strong style="color:#A7E8C9;">Local Tip: </strong>{_esc(takeaway)}</div>'
+            f'<div style="margin-top:36px;padding-left:24px;border-left:5px solid {st["accent2"]};font-size:26px;line-height:1.42;color:#334E68;font-weight:600;">{_esc(takeaway)}</div>'
             if takeaway else ""
         )
-
         docs.append(f"""{_base_head(W, H)}
-        <body style="background:#F9F7F3;color:#101B24;display:flex;flex-direction:column;justify-content:space-between;padding:64px;">
+        <body style="background:{light_bg};color:#16202A;display:flex;flex-direction:column;justify-content:space-between;padding:72px;">
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
-              <span style="font-size:20px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:#2D8A68;">{_esc(kicker)}</span>
-              <span style="font-size:22px;font-weight:700;color:#526373;">{step_num:02d} / {total:02d}</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+              <span style="font-size:18px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:{st['accent2']};">{_esc(kicker)}</span>
+              <span style="font-size:20px;font-weight:700;color:#627D98;">{step_num:02d} / {total:02d}</span>
             </div>
-            <div style="width:100%;height:8px;background:#E5E0D8;border-radius:999px;overflow:hidden;">
-              <div style="width:{pct}%;height:100%;background:linear-gradient(90deg,#101B24,#2D8A68);border-radius:999px;"></div>
+            <div style="width:100%;height:5px;background:#E2DDD4;border-radius:999px;overflow:hidden;">
+              <div style="width:{pct}%;height:100%;background:{st['accent2']};"></div>
             </div>
           </div>
 
-          <div style="background:#FFFFFF;border:2px solid #E5E0D8;border-radius:28px;padding:56px;box-shadow:0 20px 50px rgba(16,27,36,0.06);">
-            <div style="display:inline-flex;align-items:center;justify-content:center;width:68px;height:68px;border-radius:18px;background:#101B24;color:#F9F7F3;font-family:'Playfair Display',serif;font-size:34px;font-weight:700;margin-bottom:28px;">
-              {idx+1:02d}
-            </div>
+          <div style="padding:18px 0;">
+            <div style="font-size:20px;font-weight:800;letter-spacing:0.14em;color:{st['accent']};margin-bottom:18px;">POINT {idx+1:02d}</div>
             {stat_html}
-            <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:54px;line-height:1.12;font-weight:700;color:#101B24;margin-bottom:24px;">
+            <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:58px;line-height:1.1;font-weight:700;color:#102A43;margin-bottom:28px;">
               {_esc(sl.get('title', ''))}
             </h2>
-            <p style="font-size:33px;line-height:1.45;color:#2F3F4E;font-weight:400;">
+            <p style="font-size:34px;line-height:1.46;color:#334E68;font-weight:400;">
               {_esc(sl.get('body', ''))}
             </p>
             {takeaway_html}
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:20px;color:#627484;font-weight:600;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:19px;color:#627D98;font-weight:600;border-top:1px solid #E2DDD4;padding-top:20px;">
             <span>@lokeshchanana_re</span>
-            <span>Keep swiping →</span>
+            <span>{f'Source: {_esc(source_note)}' if source_note else 'Next →'}</span>
           </div>
         </body></html>""")
 
-    # --- Final Slide: Double CTA + WA RCW 18.85 Brokerage Compliance ---
+    # Final Slide: Clean Conversational Close + WA RCW 18.85 Brokerage Credit (NO fake UI buttons!)
     cta_avatar = (
         f'<img src="{img_uri}" style="height:360px;object-fit:contain;" />'
-        if (img_uri and visual_mode != "real_photo")
-        else (f'<img src="{profile_uri}" style="width:220px;height:220px;border-radius:28px;object-fit:cover;border:4px solid #A7E8C9;" />' if profile_uri else "")
+        if (img_uri and visual_mode == "animated_avatar")
+        else (f'<img src="{profile_uri}" style="width:200px;height:200px;border-radius:24px;object-fit:cover;border:3px solid {st["accent"]};" />' if profile_uri else "")
     )
-    src_html = f'<div style="font-size:17px;color:rgba(249,247,243,0.55);margin-top:16px;">Source: {_esc(source_note)}</div>' if source_note else ""
+    src_html = f'<div style="font-size:18px;color:{cover_muted};margin-top:22px;">Source: {_esc(source_note)}</div>' if source_note else ""
 
     docs.append(f"""{_base_head(W, H)}
-    <body style="background:linear-gradient(160deg,#101B24 0%,#162A38 100%);color:#F9F7F3;display:flex;flex-direction:column;justify-content:space-between;padding:64px;">
+    <body style="background:{st['bg']};color:{st['ink']};display:flex;flex-direction:column;justify-content:space-between;padding:68px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="background:rgba(167,232,201,0.16);color:#A7E8C9;padding:10px 22px;border-radius:999px;font-size:19px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;">
-          SAVE & SHARE THIS PLAYBOOK
-        </span>
-        <span style="font-size:22px;font-weight:700;color:rgba(249,247,243,0.65);">{total:02d} / {total:02d}</span>
+        <span style="font-size:18px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:{st['accent']};">{_esc(kicker)}</span>
+        <span style="font-size:20px;font-weight:700;color:{st['muted']};">{total:02d} / {total:02d}</span>
       </div>
 
       <div>
-        <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:64px;line-height:1.1;font-weight:700;color:#FFFFFF;margin-bottom:26px;">
-          Want the exact math for your neighborhood?
+        <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:62px;line-height:1.1;font-weight:700;color:{st['ink']};margin-bottom:26px;">
+          Thinking about buying or selling in Western WA?
         </h2>
-        <p style="font-size:31px;line-height:1.45;color:rgba(249,247,243,0.88);margin-bottom:36px;">
+        <p style="font-size:31px;line-height:1.48;color:{st['muted']};max-width:860px;">
           {_esc(cta_line)}
         </p>
-        <div style="display:flex;gap:18px;flex-wrap:wrap;">
-          <div style="background:#2D8A68;color:#FFFFFF;padding:18px 30px;border-radius:16px;font-size:24px;font-weight:800;">
-            Comment "{_esc(cta_keyword)}"
-          </div>
-          <div style="background:rgba(255,255,255,0.1);border:2px solid rgba(255,255,255,0.25);color:#FFFFFF;padding:18px 30px;border-radius:16px;font-size:24px;font-weight:700;">
-            Save & Send to a Friend
-          </div>
-        </div>
         {src_html}
       </div>
 
-      <div style="display:flex;align-items:flex-end;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.18);padding-top:32px;gap:28px;">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.18);padding-top:30px;gap:28px;">
         <div style="padding-bottom:8px;">
-          <div style="font-family:'Playfair Display',serif;font-size:40px;font-weight:700;color:#FFFFFF;">Lokesh Chanana (Loki)</div>
-          <div style="font-size:23px;font-weight:700;color:#A7E8C9;margin-top:6px;">REALTOR® • Real Broker LLC</div>
-          <div style="font-size:20px;color:rgba(249,247,243,0.72);margin-top:4px;">WA LIC #26006634 • (801) 860-1052 • lokeshchanana.com</div>
+          <div style="font-family:'Playfair Display',serif;font-size:40px;font-weight:700;color:{st['ink']};">Lokesh Chanana (Loki)</div>
+          <div style="font-size:23px;font-weight:700;color:{st['accent']};margin-top:6px;">REALTOR® • Real Broker LLC</div>
+          <div style="font-size:20px;color:{st['muted']};margin-top:4px;">WA LIC #26006634 • (801) 860-1052 • lokeshchanana.com</div>
         </div>
         {cta_avatar}
       </div>
     </body></html>""")
 
-    return await _render_html_pages(docs, W, H, "carousel_v2")
+    return await _render_html_pages(docs, W, H, "carousel_v3")
 
 
 # ------------------------------------------------------------------------------
-# Archetype 2: Editorial Full-Bleed Photo + Bold Hook (Loki / Poki / Puget Sound)
+# Backwards-Compatible Archetype Helpers (Upgraded with Source Citation & Style)
 # ------------------------------------------------------------------------------
 
 async def render_editorial_photo_html(
@@ -325,42 +793,21 @@ async def render_editorial_photo_html(
     subtext: str,
     photo_path: Optional[str],
     badge: str = "@lokeshchanana_re",
+    source_note: str = "",
+    style: Optional[Dict[str, Any]] = None,
 ) -> str:
-    W, H = 1080, 1350
-    img_uri = _img_data_uri(photo_path or os.path.join(PUBLIC_DIR, "loki-profile.jpg"))
-    doc = f"""{_base_head(W, H)}
-    <body style="position:relative;color:#FFFFFF;display:flex;flex-direction:column;justify-content:space-between;padding:64px;background:#101B24;">
-      <div style="position:absolute;inset:0;background:url('{img_uri}') center 25%/cover no-repeat;"></div>
-      <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(16,27,36,0.42) 0%, rgba(16,27,36,0.08) 40%, rgba(16,27,36,0.82) 76%, rgba(16,27,36,0.96) 100%);"></div>
+    return await render_editorial_poster_html(
+        kicker=kicker,
+        headline=headline,
+        subheadline=subtext,
+        bullets=[],
+        style=style or STYLE_BY_ID["pnw_magazine_editorial"],
+        visual_path=photo_path or os.path.join(PUBLIC_DIR, "loki-profile.jpg"),
+        visual_mode="real_photo",
+        source_note=source_note,
+        landscape=False,
+    )
 
-      <div style="position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;">
-        <span style="background:rgba(16,27,36,0.68);backdrop-filter:blur(10px);padding:12px 24px;border-radius:999px;border:1px solid rgba(255,255,255,0.25);font-size:20px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:#A7E8C9;">
-          {_esc(kicker)}
-        </span>
-        <span style="background:rgba(16,27,36,0.58);backdrop-filter:blur(8px);padding:10px 20px;border-radius:999px;font-size:20px;font-weight:600;">
-          {_esc(badge)}
-        </span>
-      </div>
-
-      <div style="position:relative;z-index:2;">
-        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:70px;line-height:1.06;font-weight:700;margin-bottom:22px;text-shadow:0 4px 24px rgba(0,0,0,0.45);">
-          {_esc(headline)}
-        </h1>
-        <p style="font-size:30px;line-height:1.4;color:rgba(255,255,255,0.92);margin-bottom:32px;max-width:900px;">
-          {_esc(subtext)}
-        </p>
-        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(255,255,255,0.24);padding-top:20px;font-size:20px;color:rgba(255,255,255,0.82);font-weight:600;">
-          <span>Lokesh Chanana (Loki) • Real Broker LLC</span>
-          <span>(801) 860-1052</span>
-        </div>
-      </div>
-    </body></html>"""
-    return (await _render_html_pages([doc], W, H, "editorial_photo"))[0]
-
-
-# ------------------------------------------------------------------------------
-# Archetype 3: Modern Data-Story Infographic (SVG Bars + 2D Vector Loki)
-# ------------------------------------------------------------------------------
 
 async def render_data_infographic_html(
     region: str,
@@ -369,118 +816,87 @@ async def render_data_infographic_html(
     avatar_path: Optional[str] = None,
     source_note: str = "Verified WA Market Research",
     tall: bool = False,
+    style: Optional[Dict[str, Any]] = None,
 ) -> str:
+    st = style or STYLE_BY_ID["emerald_swiss_data"]
     W, H = (1080, 1920) if tall else (1080, 1350)
     avatar_uri = _img_data_uri(avatar_path)
     cards_html = []
-    for idx, st in enumerate(stats[:3]):
-        bar_pct = int(st.get("bar_pct") or (82 - idx * 14))
-        bar_pct = max(25, min(100, bar_pct))
-        accent = "#2D8A68" if idx % 2 == 0 else "#2A6F97"
+    for idx, row in enumerate(stats[:3]):
+        bar_pct = max(25, min(100, int(row.get("bar_pct") or (82 - idx * 14))))
+        accent = st["accent"] if idx % 2 == 0 else st["accent2"]
         cards_html.append(f"""
-        <div style="background:#FFFFFF;border:2px solid #D9E2EC;border-radius:24px;padding:{'30px 32px' if not tall else '38px 36px'};box-shadow:0 10px 28px rgba(16,27,36,0.06);max-width:{'660px' if avatar_uri else '100%'};">
+        <div style="background:{st['surface']};border:1px solid rgba(255,255,255,0.12);border-left:6px solid {accent};border-radius:18px;padding:{'28px 32px' if not tall else '36px 36px'};max-width:{'650px' if avatar_uri else '100%'};">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:14px;">
-            <div style="font-size:{'56px' if not tall else '68px'};font-weight:800;color:#101B24;letter-spacing:-0.02em;">{_esc(st.get('value',''))}</div>
-            <div style="font-size:18px;font-weight:800;color:{accent};background:{'#E6F4EE' if idx%2==0 else '#E3F0F8'};padding:6px 14px;border-radius:999px;">{_esc(st.get('delta','LIVE'))}</div>
+            <div style="font-family:'Playfair Display',serif;font-size:{'56px' if not tall else '68px'};font-weight:700;color:{st['ink']};">{_esc(row.get('value',''))}</div>
+            <div style="font-size:16px;font-weight:800;color:{accent};letter-spacing:0.1em;text-transform:uppercase;">{_esc(row.get('delta','VERIFIED'))}</div>
           </div>
-          <div style="font-size:22px;font-weight:800;color:#101B24;text-transform:uppercase;letter-spacing:0.06em;margin-top:6px;">{_esc(st.get('label',''))}</div>
-          <div style="width:100%;height:10px;background:#EDF2F7;border-radius:999px;margin:14px 0;overflow:hidden;">
+          <div style="font-size:20px;font-weight:800;color:{st['muted']};text-transform:uppercase;letter-spacing:0.08em;margin-top:6px;">{_esc(row.get('label',''))}</div>
+          <div style="width:100%;height:7px;background:rgba(255,255,255,0.12);border-radius:999px;margin:14px 0;overflow:hidden;">
             <div style="width:{bar_pct}%;height:100%;background:{accent};border-radius:999px;"></div>
           </div>
-          <div style="font-size:21px;color:#486581;line-height:1.35;">{_esc(st.get('note',''))}</div>
+          <div style="font-size:21px;color:{st['muted']};line-height:1.38;">{_esc(row.get('note',''))}</div>
         </div>""")
 
     avatar_html = (
-        f'<img src="{avatar_uri}" style="position:absolute;right:12px;bottom:{175 if not tall else 210}px;height:{640 if not tall else 840}px;object-fit:contain;filter:drop-shadow(0 12px 24px rgba(16,27,36,0.18));z-index:3;" />'
+        f'<img src="{avatar_uri}" style="position:absolute;right:12px;bottom:{165 if not tall else 210}px;height:{600 if not tall else 800}px;object-fit:contain;filter:drop-shadow(0 12px 24px rgba(0,0,0,0.28));z-index:3;" />'
         if avatar_uri else ""
     )
 
     doc = f"""{_base_head(W, H)}
-    <body style="position:relative;background:linear-gradient(180deg,#E8F2F7 0%,#F9F7F3 28%,#F9F7F3 100%);color:#101B24;display:flex;flex-direction:column;justify-content:space-between;">
-      <div style="padding:52px 56px 24px 56px;">
+    <body style="position:relative;background:{st['bg']};color:{st['ink']};display:flex;flex-direction:column;justify-content:space-between;">
+      <div style="padding:56px 56px 24px 56px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
-          <span style="background:#101B24;color:#A7E8C9;padding:10px 20px;border-radius:999px;font-size:18px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;">
-            {_esc(region)}
-          </span>
-          <span style="font-size:20px;font-weight:700;color:#486581;">@lokeshchanana_re</span>
+          <span style="color:{st['accent']};font-size:18px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;">{_esc(region)}</span>
+          <span style="font-size:19px;font-weight:600;color:{st['muted']};">@lokeshchanana_re</span>
         </div>
-        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:{'56px' if not tall else '66px'};line-height:1.08;font-weight:700;color:#101B24;">
-          {_esc(headline)}
+        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:{'56px' if not tall else '66px'};line-height:1.08;font-weight:700;color:{st['ink']};">
+          {_highlight_cover_headline(headline, st['accent'])}
         </h1>
       </div>
 
-      <div style="padding:0 56px;display:flex;flex-direction:column;gap:{'20px' if not tall else '28px'};position:relative;z-index:2;">
+      <div style="padding:0 56px;display:flex;flex-direction:column;gap:{'20px' if not tall else '26px'};position:relative;z-index:2;">
         {''.join(cards_html)}
       </div>
 
       {avatar_html}
 
-      <div style="background:#101B24;color:#F9F7F3;padding:32px 56px;display:flex;justify-content:space-between;align-items:center;border-top:5px solid #2D8A68;position:relative;z-index:4;">
+      <div style="border-top:1px solid rgba(255,255,255,0.16);padding:28px 56px;display:flex;justify-content:space-between;align-items:center;position:relative;z-index:4;">
         <div>
-          <div style="font-family:'Playfair Display',serif;font-size:34px;font-weight:700;">Lokesh Chanana (Loki)</div>
-          <div style="font-size:19px;color:#A7E8C9;font-weight:700;margin-top:2px;">REALTOR® • Real Broker LLC • WA LIC #26006634</div>
-          <div style="font-size:16px;color:rgba(249,247,243,0.65);margin-top:4px;">Source: {_esc(source_note)}</div>
+          <div style="font-family:'Playfair Display',serif;font-size:32px;font-weight:700;color:{st['ink']};">Lokesh Chanana (Loki)</div>
+          <div style="font-size:18px;color:{st['accent']};font-weight:700;margin-top:2px;">REALTOR® • Real Broker LLC • WA LIC #26006634</div>
+          <div style="font-size:16px;color:{st['muted']};margin-top:4px;">Source: {_esc(source_note)}</div>
         </div>
-        <div style="text-align:right;font-size:20px;font-weight:700;color:#F9F7F3;">
-          (801) 860-1052<br/><span style="color:#A7E8C9;font-size:18px;">lokeshchanana.com</span>
+        <div style="text-align:right;font-size:19px;font-weight:700;color:{st['ink']};">
+          (801) 860-1052<br/><span style="color:{st['accent']};font-size:17px;">lokeshchanana.com</span>
         </div>
       </div>
     </body></html>"""
-    return (await _render_html_pages([doc], W, H, "data_infographic"))[0]
+    return (await _render_html_pages([doc], W, H, "data_infographic_v3"))[0]
 
-
-# ------------------------------------------------------------------------------
-# Archetype 4: Native Apple-Notes / Smart-Friend Card (Anti-AI-Slop High Trust)
-# ------------------------------------------------------------------------------
 
 async def render_native_notes_html(
     headline: str,
     bullets: List[str],
     closing_punch: str = "",
     landscape: bool = False,
+    source_note: str = "",
+    omit_signature: bool = False,
 ) -> str:
-    W, H = (1200, 675) if landscape else (1080, 1350)
-    profile_uri = _img_data_uri(os.path.join(PUBLIC_DIR, "loki-profile.jpg"))
-    bullet_items = "".join(
-        f'<li style="margin-bottom:{14 if landscape else 26}px;display:flex;gap:16px;align-items:flex-start;"><span style="color:#D9822B;font-weight:800;font-size:{26 if landscape else 34}px;line-height:1.1;">→</span><span>{_esc(b)}</span></li>'
-        for b in bullets[: (3 if landscape else 5)]
+    """Replaces the old boxy flashcard with crisp newsprint editorial typography."""
+    return await render_editorial_poster_html(
+        kicker="WASHINGTON REAL ESTATE BRIEF",
+        headline=headline,
+        subheadline=closing_punch,
+        bullets=bullets,
+        style=STYLE_BY_ID["warm_newsprint_pullquote"],
+        visual_path=None,
+        visual_mode="bespoke_html",
+        source_note=source_note,
+        landscape=landscape,
+        omit_signature=omit_signature,
     )
-    doc = f"""{_base_head(W, H)}
-    <body style="background:#F4F1EA;display:flex;align-items:center;justify-content:center;padding:{34 if landscape else 56}px;">
-      <div style="width:100%;height:100%;background:#FFFFFF;border-radius:30px;border:2px solid #E5DFD3;box-shadow:0 24px 60px rgba(16,27,36,0.08);padding:{40 if landscape else 64}px;display:flex;flex-direction:column;justify-content:space-between;">
-        <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #F0ECE3;padding-bottom:{18 if landscape else 28}px;">
-          <div style="display:flex;align-items:center;gap:16px;">
-            {f'<img src="{profile_uri}" style="width:{54 if landscape else 72}px;height:{54 if landscape else 72}px;border-radius:50%;object-fit:cover;border:2px solid #D9822B;" />' if profile_uri else ''}
-            <div>
-              <div style="font-size:{24 if landscape else 28}px;font-weight:800;color:#101B24;">Lokesh Chanana (Loki)</div>
-              <div style="font-size:{18 if landscape else 21}px;color:#627484;">@lokeshchanana_re • Greater Seattle Notes</div>
-            </div>
-          </div>
-          <div style="font-size:18px;font-weight:700;color:#D9822B;background:#FEF5E7;padding:8px 18px;border-radius:999px;">LOCAL REALITY CHECK</div>
-        </div>
 
-        <div style="margin:{16 if landscape else 24}px 0;">
-          <h1 style="font-size:{38 if landscape else 54}px;line-height:1.14;font-weight:800;color:#101B24;margin-bottom:{20 if landscape else 36}px;letter-spacing:-0.02em;">
-            {_esc(headline)}
-          </h1>
-          <ul style="list-style:none;font-size:{24 if landscape else 32}px;line-height:1.42;color:#243B53;font-weight:500;">
-            {bullet_items}
-          </ul>
-          {f'<p style="margin-top:20px;font-size:{22 if landscape else 28}px;font-weight:700;color:#101B24;background:#F9F7F3;padding:18px 24px;border-radius:16px;border-left:6px solid #D9822B;">{_esc(closing_punch)}</p>' if closing_punch else ''}
-        </div>
-
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:{17 if landscape else 20}px;color:#627484;font-weight:600;border-top:2px solid #F0ECE3;padding-top:{14 if landscape else 22}px;">
-          <span>Real Broker LLC • WA LIC #26006634</span>
-          <span>Save or share with a buyer ↗</span>
-        </div>
-      </div>
-    </body></html>"""
-    return (await _render_html_pages([doc], W, H, "native_notes"))[0]
-
-
-# ------------------------------------------------------------------------------
-# Archetype 5: Loki & Poki Polaroid Story Card (1080x1920 Safe-Zone Compliant)
-# ------------------------------------------------------------------------------
 
 async def render_loki_poki_story_html(
     kicker: str,
@@ -492,34 +908,27 @@ async def render_loki_poki_story_html(
     W, H = 1080, 1920
     img_uri = _img_data_uri(photo_path or os.path.join(PUBLIC_DIR, "loki-profile.jpg"))
     doc = f"""{_base_head(W, H)}
-    <body style="background:linear-gradient(180deg,#101B24 0%,#1A2D3B 100%);color:#F9F7F3;padding:240px 86px 340px 86px;display:flex;flex-direction:column;justify-content:space-between;">
+    <body style="background:linear-gradient(180deg,#1A2429 0%,#24343B 100%);color:#FAF7F2;padding:240px 84px 320px 84px;display:flex;flex-direction:column;justify-content:space-between;">
       <div>
-        <span style="background:rgba(167,232,201,0.18);color:#A7E8C9;padding:10px 22px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;">
-          {_esc(kicker)}
-        </span>
-        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:56px;line-height:1.1;font-weight:700;margin-top:22px;">
+        <span style="color:#E8B95B;font-size:20px;font-weight:800;letter-spacing:0.15em;text-transform:uppercase;">{_esc(kicker)}</span>
+        <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:58px;line-height:1.1;font-weight:700;margin-top:18px;">
           {_esc(headline)}
         </h1>
       </div>
 
-      <div style="background:#FFFFFF;padding:24px 24px 44px 24px;border-radius:20px;box-shadow:0 28px 60px rgba(0,0,0,0.45);transform:rotate(-1.2deg);">
-        <div style="width:100%;height:560px;border-radius:12px;background:url('{img_uri}') center 25%/cover no-repeat;"></div>
-        <div style="color:#101B24;font-size:27px;line-height:1.38;font-weight:600;margin-top:24px;padding:0 8px;">
+      <div style="background:#FAF8F4;padding:24px 24px 44px 24px;border-radius:16px;box-shadow:0 28px 60px rgba(0,0,0,0.42);transform:rotate(-1.2deg);">
+        <div style="width:100%;height:580px;border-radius:10px;background:url('{img_uri}') center 25%/cover no-repeat;"></div>
+        <div style="color:#16202A;font-size:27px;line-height:1.38;font-weight:600;margin-top:24px;padding:0 8px;">
           {_esc(note)}
         </div>
       </div>
 
-      <div style="background:#2D8A68;color:#FFFFFF;padding:26px 32px;border-radius:22px;text-align:center;">
-        <div style="font-size:18px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;opacity:0.85;margin-bottom:6px;">TAP TO VOTE / REPLY</div>
-        <div style="font-size:30px;font-weight:800;">{_esc(poll_question)}</div>
+      <div style="border:2px solid rgba(232,185,91,0.55);background:rgba(232,185,91,0.12);color:#FAF7F2;padding:24px 30px;border-radius:20px;text-align:center;">
+        <div style="font-size:28px;font-weight:700;">{_esc(poll_question)}</div>
       </div>
     </body></html>"""
     return (await _render_html_pages([doc], W, H, "loki_poki_story"))[0]
 
-
-# ------------------------------------------------------------------------------
-# Archetype 6: Google Business Profile Local SEO Card (1200x900 4:3)
-# ------------------------------------------------------------------------------
 
 async def render_gbp_post_html(
     region: str,
@@ -527,6 +936,7 @@ async def render_gbp_post_html(
     highlights: List[str],
     visual_path: Optional[str] = None,
     visual_mode: str = "real_photo",
+    source_note: str = "",
 ) -> str:
     W, H = 1200, 900
     img_uri = _img_data_uri(visual_path or os.path.join(PUBLIC_DIR, "loki-profile.jpg"))
@@ -546,14 +956,14 @@ async def render_gbp_post_html(
           <span style="display:inline-block;background:#101B24;color:#A7E8C9;padding:10px 20px;border-radius:999px;font-size:17px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:24px;">
             {_esc(region)}
           </span>
-          <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:48px;line-height:1.1;font-weight:700;color:#101B24;margin-bottom:28px;">
+          <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:46px;line-height:1.1;font-weight:700;color:#101B24;margin-bottom:26px;">
             {_esc(headline)}
           </h1>
           {items}
         </div>
-        <div style="border-top:2px solid #D9E2EC;padding-top:20px;">
+        <div style="border-top:2px solid #D9E2EC;padding-top:18px;">
           <div style="font-size:22px;font-weight:800;color:#101B24;">Lokesh Chanana (Loki) • Real Broker LLC</div>
-          <div style="font-size:19px;color:#2D8A68;font-weight:700;margin-top:4px;">Greater Seattle &amp; Eastside • lokeshchanana.com</div>
+          <div style="font-size:18px;color:#2D8A68;font-weight:700;margin-top:4px;">Greater Seattle &amp; Western WA • lokeshchanana.com{f' • Source: {_esc(source_note)}' if source_note else ''}</div>
         </div>
       </div>
       {right_panel}

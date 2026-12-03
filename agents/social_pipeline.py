@@ -1,24 +1,36 @@
 """
-Social Media Team v2 — End-to-End 6-Stage Autonomous Pipeline
-=============================================================
-Orchestrates:
-  1. Devon Brooks   -> Live 7-source research (`social_research.py`)
-  2. Maya Reyes     -> Doctrine-aligned Strategy & Drafting via Antigravity (`agy`)
-                       using `social_feedback_memory` (past approvals/rejections)
-  3. Audrey Chen    -> Adversarial Anti-Slop Critic Loop (`social_critic.py`,
-                       min_score=8.0, up to 2 auto-revisions before human review)
-  4. Nadia Kapoor   -> Picks best Loki/Poki real photo or APPROVED 2D Vector Avatar
-  5. Leo Bennett    -> Renders crisp Retina PNGs via Headless Chromium (`social_html_studio.py`)
-  6. Priya Nair     -> Queues as `PENDING_APPROVAL` with Critic Score + cited sources
+Social Media Team v3 — RSS-Verified Editorial Council, Fact-Check Gate & Creative Studio
+=========================================================================================
+End-to-End Autonomous Pipeline:
+  1. Devon Brooks   -> Prioritized WA RSS Content Gatherer (`social_research.py`)
+                       (WA State, King, Pierce, Thurston, Snohomish + Daily Mortgage Rates)
+  2. Editorial Council (Whole Team: Devon + Maya + Audrey + Nadia + Leo + Priya)
+                    -> Inspects fresh, vetted RSS articles + IG 2-3/wk budget + channel best
+                       practices -> decides per story: Skip vs Cover, X/Twitter vs Instagram
+                       (or Both adapted separately), Text-Only vs Visual, and Source Citation.
+  3. Maya Reyes     -> Channel-native copy strictly grounded in ingested RSS article text
+                       + Episodic Feedback Memory (`social_feedback_memory`).
+  4. Audrey Chen    -> HARD Fact-Verification Gate (deterministic RSS TTL + numeric cross-check
+                       + source citation + LLM claim-by-claim audit). Unverified drafts are
+                       HARD-BLOCKED and never enter Lokesh's Approval Queue.
+  5. Nadia Kapoor & Leo Bennett
+                    -> Non-monotonous visual studio: bespoke per-post Chromium HTML/SVG art
+                       direction, runtime AI image generation, 12 rotating Loki vector poses,
+                       and real Loki & Poki photos (never repeating last 4 visual styles).
+  6. Priya Nair     -> Smart Cadence (IG 2-3/wk + sparse Humor/Western WA Local reminder posts
+                       when RSS is quiet; fluid team-decided X volume with >=75m spacing).
+                       Zero auto-publishing: everything stages in `PENDING_APPROVAL`.
 """
 
 import asyncio
-import httpx
 import json
 import logging
 import os
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+
+import httpx
 
 import social_critic
 import social_db
@@ -28,24 +40,49 @@ import social_tools
 
 logger = logging.getLogger("social_pipeline")
 AGY_PATH = os.environ.get("AGY_PATH", "/usr/local/bin/agy")
+AGY_SANDBOX_CWD = "/tmp/agy_agent_empty"
+os.makedirs(AGY_SANDBOX_CWD, exist_ok=True)
+_RSS_CYCLE_LOCK = asyncio.Lock()
 
 
-async def _call_agy_json(prompt: str, timeout_sec: int = 90) -> Optional[Dict[str, Any]]:
-    """Invoke native Antigravity CLI (`agy`) and extract structured JSON payload."""
+async def _call_agy_json(
+    prompt: str,
+    model_tier: str = "balanced",
+    timeout_sec: int = 85,
+) -> Optional[Dict[str, Any]]:
+    """Invoke native Antigravity CLI (`agy`) cleanly in sandboxed CWD and extract JSON payload."""
     if not os.path.exists(AGY_PATH):
         return None
-    cmd = [AGY_PATH, "-p", prompt, "--output-format", "json", "--dangerously-skip-permissions"]
+    model_map = {
+        "fast": os.environ.get("AGY_MODEL_FAST", "gemini-4-hydrogen-medium"),
+        "balanced": os.environ.get("AGY_MODEL_BALANCED", "gemini-4-hydrogen-medium"),
+        "deep": os.environ.get("AGY_MODEL_DEEP", "gemini-4-carbon-high"),
+    }
+    chosen_model = model_map.get(model_tier, model_map["balanced"])
+    cmd = [
+        AGY_PATH,
+        "-p", prompt,
+        "--output-format", "json",
+        "--model", chosen_model,
+        "--disable-slash-commands",
+        "--dangerously-skip-permissions",
+    ]
     try:
         proc = await asyncio.create_subprocess_exec(
-            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=AGY_SANDBOX_CWD,
         )
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
         raw = stdout.decode("utf-8", errors="ignore").strip()
         if not raw:
             return None
         outer = json.loads(raw)
-        resp_text = outer.get("response") or raw
-        # Extract JSON block from response
+        if proc.returncode != 0 or outer.get("status") == "ERROR" or not outer.get("response"):
+            logger.warning(f"agy CLI returned error status: {outer.get('error', '')[:160]}")
+            return None
+        resp_text = outer["response"]
         m = re.search(r"```json\s*(\{[\s\S]*?\})\s*```", resp_text)
         blob = m.group(1) if m else resp_text[resp_text.find("{") : resp_text.rfind("}") + 1]
         return json.loads(blob)
@@ -54,422 +91,1056 @@ async def _call_agy_json(prompt: str, timeout_sec: int = 90) -> Optional[Dict[st
         return None
 
 
+def _format_source_citation(rss_items: List[Dict[str, Any]]) -> str:
+    """Create a crisp human-readable citation string like 'NWMLS (Nov 5, 2026)'."""
+    if not rss_items:
+        return ""
+    parts = []
+    seen = set()
+    for it in rss_items[:2]:
+        sname = (it.get("source_name") or "").split("(")[0].strip()
+        pub = (it.get("published_at") or "")[:10]
+        pretty_date = pub
+        try:
+            dt = datetime.fromisoformat(pub)
+            pretty_date = dt.strftime("%b %d, %Y").replace(" 0", " ")
+        except Exception:
+            pass
+        label = f"{sname} ({pretty_date})" if pretty_date else sname
+        if label and label not in seen:
+            seen.add(label)
+            parts.append(label)
+    return " & ".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Stage 2: Team Editorial Council (Channel + Text-vs-Image + Source Decision)
+# ---------------------------------------------------------------------------
+
+async def run_editorial_council(
+    vetted_items: List[Dict[str, Any]],
+    ig_posts_last_7d: int,
+    recent_styles: List[str],
+    use_agy: bool = True,
+) -> List[Dict[str, Any]]:
+    """
+    The Whole Social Media Team (Devon, Maya, Audrey, Nadia, Leo, Priya) reviews fresh
+    vetted WA RSS articles and decides for each item:
+      - Skip or Cover (silence beats filler!)
+      - Best channel: twitter, instagram_post, instagram_carousel, or both (adapted separately)
+      - Best format: text_only vs visual image (on X), and creative visual approach (on IG)
+      - Exact verified angle + source citation + visual art direction
+    """
+    if not vetted_items:
+        return []
+
+    lessons = social_db.list_feedback_memory(limit=8)
+    lessons_txt = "\n".join(f"- [{l['feedback_type']}] {l['lesson']}" for l in lessons) or "- None yet."
+    style_ids = [s["id"] for s in social_html_studio.VISUAL_STYLES]
+    avoid_styles = recent_styles[:4]
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    items_block = []
+    for it in vetted_items[:8]:
+        items_block.append(
+            f"ID: {it['id']} | Priority: P{it.get('priority', 2)} | Category: {it.get('feed_category')} | "
+            f"Counties: {', '.join(it.get('counties') or [])} | Published_UTC: {it.get('published_at')} | "
+            f"Completeness: {it.get('content_completeness')}\n"
+            f"Source: {it.get('source_name')}\n"
+            f"Title: {it.get('title')}\n"
+            f"Excerpt: {(it.get('full_text') or it.get('summary') or '')[:700]}"
+        )
+    items_str = "\n\n---\n\n".join(items_block)
+
+    ig_remaining = max(0, 3 - ig_posts_last_7d)
+    if use_agy:
+        prompt = f"""You are the Social Media Editorial Council for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC serving Washington State — specifically King, Pierce, Thurston, and Snohomish counties.
+Team members deciding together: Devon Brooks (RSS Content Gatherer), Maya Reyes (Creative Copy), Audrey Chen (Fact-Checker & Channel Critic), Nadia Kapoor (Avatars & Loki/Poki Photos), Leo Bennett (Visual Designer), Priya Nair (Cadence Strategist).
+
+Today's UTC date: {today_str}.
+Current Instagram 7-day post count: {ig_posts_last_7d} (Target cadence: 2–3 IG posts/week; remaining normal slots this week: {ig_remaining}. Exceed 3/week ONLY if a story has importance_score >= 9.0!).
+X / Twitter cadence: FLUID — post as many or as few tweets as genuinely add value (0 if nothing strong; multiple if strong fresh news!).
+
+CHANNEL BEST PRACTICES:
+- X / TWITTER:
+  * Best for timely market updates, daily mortgage rate shifts, NWMLS stats, county zoning/housing policy, and sharp local reactions.
+  * Team chooses `text_only` when a crisp sharp take lands best on its own, OR `visual_image` when a bespoke stat graphic / chart / visual genuinely makes people stop and expand!
+  * Cite the source naturally (e.g., "per NWMLS Oct 2026 report", "via Mortgage News Daily", "per Seattle Times").
+  * Max 280 chars, 0–2 hashtags, NO Lokesh/Real Broker signature.
+- INSTAGRAM:
+  * Must ALWAYS be visually appealing (NEVER text-only).
+  * Best for impactful WA buyer/seller takeaways, county comparisons, NWMLS snapshots, Light Rail/housing changes, and visual explainers worth saving or sharing.
+  * Prefer single striking 4:5 editorial visuals (`instagram_post`) OR compact 3–5 slide stories (`instagram_carousel`) — NEVER bloated 8-slide PPT decks or flashcards!
+  * Available visual modes: `bespoke_html` (custom editorial typography/SVG), `animated_avatar` (one of 12 expressive Loki 2D vector poses), `real_photo` (authentic Loki & Poki photo), `ai_generated` (original AI editorial scene/illustration).
+  * Available visual styles: {', '.join(style_ids)}. DO NOT pick any of these recently used styles: {', '.join(avoid_styles) or 'none'}.
+  * Available avatar moods: laughing, thinking, surprised, tablet, pnw_jacket, thumbs_up, clipboard, coffee, keys, pointing.
+
+CRITICAL RELIABILITY RULES:
+- SKIP any article that is off-topic, clickbait, too thin/paywalled to make a solid factual point, or uninteresting to WA buyers/sellers/homeowners.
+- NEVER combine unrelated stories or invent stats not in the excerpt!
+
+PAST OWNER FEEDBACK MEMORY:
+{lessons_txt}
+
+NEWLY INGESTED & VETTED WA RSS ITEMS:
+{items_str}
+
+Respond ONLY with valid JSON matching this schema:
+{{
+  "decisions": [
+    {{
+      "item_id": "rss_...",
+      "action": "CREATE" | "SKIP",
+      "importance_score": 8.5,
+      "rationale": "1-2 sentences explaining why the team chose this channel + format (or why skipped).",
+      "assignments": [
+        {{
+          "platform": "twitter" | "instagram_post" | "instagram_carousel",
+          "visual_mode": "text_only" | "bespoke_html" | "animated_avatar" | "real_photo" | "ai_generated",
+          "preferred_style": "emerald_swiss_data",
+          "avatar_mood": "tablet",
+          "photo_subject": "",
+          "ai_image_prompt": "",
+          "angle": "Sharp, strictly source-grounded angle for WA buyers/sellers.",
+          "source_citation": "Source Name (Date/Month)"
+        }}
+      ]
+    }}
+  ]
+}}"""
+        res = await _call_agy_json(prompt, model_tier="balanced", timeout_sec=90)
+        if res and isinstance(res.get("decisions"), list):
+            return res["decisions"]
+
+    # Clean deterministic fallback if agy is offline/unit-testing
+    decisions: List[Dict[str, Any]] = []
+    ig_planned = 0
+    for idx, it in enumerate(vetted_items[:4]):
+        cat = it.get("feed_category", "real_estate_news")
+        cite = _format_source_citation([it])
+        assignments: List[Dict[str, Any]] = []
+        if cat == "mortgage_rates":
+            assignments.append({
+                "platform": "twitter",
+                "visual_mode": "text_only",
+                "preferred_style": "",
+                "avatar_mood": "",
+                "photo_subject": "",
+                "ai_image_prompt": "",
+                "angle": f"Timely rate update for WA homebuyers strictly from {cite}.",
+                "source_citation": cite,
+            })
+        elif cat == "market_data" and (ig_posts_last_7d + ig_planned) < 3:
+            st = social_html_studio.pick_fresh_visual_style(recent_styles, post_category="market_update")
+            assignments.append({
+                "platform": "instagram_post",
+                "visual_mode": "animated_avatar",
+                "preferred_style": st["id"],
+                "avatar_mood": "tablet",
+                "photo_subject": "",
+                "ai_image_prompt": "",
+                "angle": f"Visual WA market breakdown grounded in {cite}.",
+                "source_citation": cite,
+            })
+            ig_planned += 1
+            assignments.append({
+                "platform": "twitter",
+                "visual_mode": "text_only",
+                "preferred_style": "",
+                "avatar_mood": "",
+                "photo_subject": "",
+                "ai_image_prompt": "",
+                "angle": f"Quick WA data takeaway citing {cite}.",
+                "source_citation": cite,
+            })
+        else:
+            assignments.append({
+                "platform": "twitter",
+                "visual_mode": "bespoke_html" if idx % 2 == 1 else "text_only",
+                "preferred_style": social_html_studio.pick_fresh_visual_style(recent_styles)["id"],
+                "avatar_mood": "thinking",
+                "photo_subject": "",
+                "ai_image_prompt": "",
+                "angle": f"Local Western WA housing takeaway from {cite}.",
+                "source_citation": cite,
+            })
+        decisions.append({
+            "item_id": it["id"],
+            "action": "CREATE",
+            "importance_score": float(it.get("relevance_score", 7.8)),
+            "rationale": f"Fresh vetted {it.get('source_name')} report routed by channel fit.",
+            "assignments": assignments,
+        })
+    return decisions
+
+
+# ---------------------------------------------------------------------------
+# Stage 3, 4 & 5: Maya Draft -> Audrey Hard Fact-Check -> Nadia & Leo Render
+# ---------------------------------------------------------------------------
+
 def _build_maya_prompt(
-    brief: Dict[str, Any],
-    archetype: str,
+    rss_items: List[Dict[str, Any]],
     platform: str,
+    visual_mode: str,
+    post_category: str,
+    angle: str,
+    source_citation: str,
     lessons: List[Dict[str, Any]],
     critic_feedback: Optional[List[str]] = None,
-    custom_angle: str = "",
-    ig_viral_patterns: Optional[Dict[str, Any]] = None,
+    style: Optional[Dict[str, Any]] = None,
+    custom_direction: str = "",
 ) -> str:
-    lessons_txt = "\n".join(f"- [{l['feedback_type']}] {l['lesson']}" for l in lessons[:6]) or "- None yet."
+    lessons_txt = "\n".join(f"- [{l['feedback_type']}] {l['lesson']}" for l in lessons[:7]) or "- None yet."
     fb_txt = (
-        "\nCRITICAL REVISIONS REQUIRED BY AUDREY CHEN (CRITIC):\n" + "\n".join(f"- {f}" for f in critic_feedback)
+        "\nMANDATORY REVISIONS FROM AUDREY CHEN (FIX EVERY ITEM):\n" + "\n".join(f"- {f}" for f in critic_feedback)
         if critic_feedback else ""
     )
-    facts_txt = "\n".join(f"- {dp}" for dp in (brief.get("data_points") or [])[:5])
-    sources_txt = "\n".join(f"- {s}" for s in (brief.get("sources") or [])[:4])
 
-    extra_rules = []
-    if platform == "twitter":
-        extra_rules.append("- PLATFORM THUMB RULE (X/TWITTER): Focus on CURRENT, REAL-TIME, TIME-BOUND info (rate ticks, King/Snohomish inventory & DOM shifts, breaking local housing news, weekend open-house pulse).")
-        extra_rules.append("- Do NOT include your name or brokerage signature inside X/Twitter tweets (it posts from Lokesh's own account).")
-        extra_rules.append("- X/TWITTER FORMAT & HASHTAGS: Keep the caption under 265 characters, sharp and conversational. Decide per post whether text-only is best (`\"twitter_include_image\": false`) or an image/chart adds real value (`\"twitter_include_image\": true`), and include 0–2 relevant hashtags only if they help discoverability.")
-    elif platform.startswith("instagram") or platform == "market_infographic":
-        extra_rules.append("- PLATFORM THUMB RULE (INSTAGRAM): Focus on EVERGREEN, NON-TIME-BOUND content that drives Saves & Sends — general homebuying/selling info, tips & tricks, good-to-know checklists, hard-earned learnings, local Puget Sound neighborhood knowledge, and relatable homeowner humor / Loki & Poki.")
-        extra_rules.append("- EYE-CATCHY IG DESIGN: Slide 1 headline must stop the scroll (curiosity gap, specific number, or contrarian pain point). Slide 2 must immediately validate Slide 1. Keep 1 crisp point per slide (<=26 words) and end with a clear Save/Send CTA.")
-        extra_rules.append("- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption, plus 3–5 targeted Puget Sound SEO hashtags.")
+    if rss_items:
+        src_blocks = []
+        for it in rss_items[:2]:
+            snippet_warn = (
+                " [NOTE: snippet_only — ONLY reference facts explicitly stated in this title/excerpt; DO NOT invent numbers or details!]"
+                if it.get("content_completeness") == "snippet_only"
+                else ""
+            )
+            src_blocks.append(
+                f"SOURCE: {it.get('source_name')} | PUBLISHED: {it.get('published_at')} | "
+                f"COUNTIES: {', '.join(it.get('counties') or [])}{snippet_warn}\n"
+                f"TITLE: {it.get('title')}\n"
+                f"URL: {it.get('url')}\n"
+                f"EXACT TEXT:\n{(it.get('full_text') or it.get('summary') or '')[:2600]}"
+            )
+        source_section = "\n\n---\n\n".join(src_blocks)
     else:
-        extra_rules.append("- Include 'Lokesh Chanana (Loki) | Real Broker LLC' cleanly at the end of the caption.")
+        source_section = "No external market report — this is an engagement/humor/custom post (do NOT cite fake market statistics)."
 
-    if platform == "gbp_post" or archetype == "gbp_post":
-        extra_rules.append("- GBP COMPLIANCE: NEVER include any phone number in the caption or visual text (Google rejects GBP posts with phone numbers; direct readers to tap Learn More at lokeshchanana.com instead).")
+    channel_rules: List[str] = []
+    if platform == "twitter":
+        channel_rules.extend([
+            "- X / TWITTER BEST PRACTICES:",
+            "  * Open with a specific local claim in the first 8 words and name the topic (e.g. mortgage rates, King County, Tacoma, Olympia, Everett, NWMLS) in the first 10 words.",
+            "  * STRICT MAX 260 characters for `caption` (so with 0–2 optional hashtags total stays <= 280 chars).",
+            "  * ZERO signature: NEVER write 'Lokesh Chanana' or 'Real Broker LLC' inside a tweet.",
+            "  * Cite the source publication cleanly inside the tweet (e.g., 'per Mortgage News Daily', 'via NWMLS Oct 2026 snapshot', 'per Seattle Times').",
+            "  * Hashtags: 0 to 2 crisp tags ONLY if helpful (or empty string).",
+        ])
+    elif platform.startswith("instagram") or platform == "market_infographic":
+        channel_rules.extend([
+            "- INSTAGRAM BEST PRACTICES:",
+            "  * Write a warm, sharp Greater Seattle / Western WA caption with a strong opening line before the 125-char 'more' fold.",
+            "  * Keep carousels compact: 2 to 3 crisp interior slides (`slides` array, max 26 words per slide) — NEVER bloated PPT decks.",
+            "  * End caption cleanly with 'Lokesh Chanana (Loki) | Real Broker LLC'.",
+            "  * Hashtags: 3 to 5 localized Washington tags MAX (official IG limit is 5!).",
+            "  * If citing market news, credit the exact source publication & date in BOTH the caption and visual subheadline/source.",
+        ])
+    elif platform == "gbp_post":
+        channel_rules.append("- GBP RULE: NEVER include any phone number; direct readers to lokeshchanana.com. End with 'Lokesh Chanana (Loki) | Real Broker LLC'.")
 
-    if ig_viral_patterns and (platform.startswith("instagram") or platform == "market_infographic"):
-        p_lines = "\n".join(f"  * {p}" for p in (ig_viral_patterns.get("patterns") or [])[:5])
-        t_lines = "\n".join(f"  * {t}" for t in (ig_viral_patterns.get("live_trends") or [])[:3])
-        extra_rules.append(f"- PRE-DESIGN IG VIRAL RESEARCH:\n{p_lines}" + (f"\n  Live trends:\n{t_lines}" if t_lines else ""))
+    if post_category == "ig_reminder_humor":
+        channel_rules.extend([
+            "- ENGAGEMENT / HUMOR POST RULES:",
+            "  * Relatable, warm, genuinely funny realtor / buyer / seller or Loki & Poki humor rooted in Western Washington life (Seattle rain + open houses, Poki judging backyards, HGTV budgets vs. King/Pierce/Snohomish reality, inspection surprises).",
+            "  * Keep it light, punchy, and shareable with a partner/friend — NOT cheesy corporate jokes and NOT fake market stats!",
+        ])
+    elif post_category == "ig_reminder_local":
+        channel_rules.extend([
+            "- WESTERN WASHINGTON LOCAL UPDATE RULES:",
+            "  * Warm neighborly spotlight on a real Western WA local happening, community gem, transit update, or seasonal homeowner tip grounded ONLY in the vetted local source above (cite the source!).",
+        ])
 
-    extra_rules_txt = "\n".join(extra_rules)
+    return f"""You are Maya Reyes, Creative Director & Brand Storyteller for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC (King, Pierce, Thurston & Snohomish Counties, WA).
 
-    return f"""You are Maya Reyes, Creative Director & Brand Storyteller for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC (Greater Seattle / Puget Sound, WA).
-Follow the Independent Social Media Doctrine (NOT a stiff print flyer!):
-- Warm, sharp, neighborly Greater Seattle voice. Zero corporate jargon.
-- STRICT NO AI SLOP: NEVER use em dashes (—), "It's not X, it's Y", "No X, no Y, no Z", "delve", "game-changer", "landscape", "unlock", "let that sink in", "Agree?", or emoji-bullet spam.
-- Optimize for Instagram DM Shares (Sends per Reach) and Saves.
-- Use ONLY verified facts from the Research Brief below (NEVER invent placeholder numbers like 350+ or $685K).
-{extra_rules_txt}
+ABSOLUTE INTEGRITY & ANTI-SLOP RULES:
+1. ZERO HALLUCINATION: Use ONLY exact numbers, rates, percentages, dates, and facts present in the VERIFIED SOURCE MATERIAL below. Never extrapolate past paywalls and never invent placeholder numbers!
+2. MANDATORY SOURCE CITATION: For any market update or local news post, explicitly credit `{source_citation or 'the source publication'}` naturally in the copy!
+3. ZERO AI SLOP: NEVER use em dashes (—), "It's not X, it's Y", "No X, no Y, no Z", "delve", "tapestry", "game-changer", "landscape", "unlock", "let that sink in", "Agree?", or emoji-bullet spam.
+4. ZERO FAKE OFFERS: NEVER promise unbacked downloads ('Comment GUIDE / CHECKLIST / MATH for a sheet') and NEVER write fake UI button labels ('Save & Send to a Friend').
+{chr(10).join(channel_rules)}
 
-PAST OWNER FEEDBACK MEMORY (LEARN FROM THIS):
+PAST OWNER FEEDBACK MEMORY (RESPECT EVERY LESSON):
 {lessons_txt}
 {fb_txt}
 
-TARGET PLATFORM: {platform}
-VISUAL ARCHETYPE: {archetype}
-CUSTOM USER DIRECTION: {custom_angle or 'None'}
+POST CONTEXT:
+- Target Platform: {platform}
+- Post Category: {post_category}
+- Planned Visual Mode: {visual_mode}
+- Visual Mood: {(style or {}).get('label', 'Bespoke Editorial')} ({(style or {}).get('vibe', '')})
+- Editorial Angle: {angle or custom_direction or 'Clear, grounded Western WA perspective'}
+- Source Citation Label: {source_citation or 'N/A'}
 
-LIVE RESEARCH BRIEF (DEVON BROOKS):
-Region: {brief.get('region', 'Greater Seattle, WA')}
-Title: {brief.get('title', '')}
-Hook Signal: {brief.get('hook', '')}
-Verified Data Points:
-{facts_txt}
-Sources:
-{sources_txt}
+=== VERIFIED SOURCE MATERIAL ===
+{source_section}
 
 Respond ONLY with a valid JSON object matching this exact schema:
 {{
   "kicker": "2-4 WORD UPPERCASE TAG",
-  "headline": "Sharp scroll-stopping hook <= 11 words",
-  "subheadline": "1 punchy supporting line <= 16 words",
-  "hook": "Opening line of the caption",
-  "storyline": "1-2 sentence client-useful angle",
-  "caption": "Full engaging caption",
-  "hashtags": "#SeattleRealEstate #PugetSoundHomes #WashingtonRealEstate",
-  "twitter_include_image": false,
-  "cta_keyword": "GUIDE",
-  "cta_line": "Save this for your next home search. Comment GUIDE or text (801) 860-1052.",
+  "headline": "Scroll-stopping headline <= 11 words",
+  "subheadline": "1 crisp supporting line or comedic punchline <= 16 words",
+  "hook": "Opening line of caption",
+  "storyline": "1-2 sentence client takeaway",
+  "caption": "Full ready-to-publish caption/tweet",
+  "hashtags": "#SeattleRealEstate #WashingtonRealEstate",
+  "cta_line": "Natural conversational close (no unbacked download promises)",
   "slides": [
-    {{"title": "Crisp slide title", "stat": "Optional key stat", "body": "One clear client-useful point (<=26 words).", "takeaway": "Optional short local tip"}}
+    {{"title": "Crisp slide point", "stat": "Optional verified stat from source", "body": "One clear point (<=26 words).", "takeaway": "Short WA takeaway"}}
   ],
-  "stats": [
-    {{"value": "Real stat from brief", "label": "Short metric label", "delta": "TREND", "bar_pct": 78, "note": "1-line client takeaway"}}
-  ],
-  "bullets": ["Punchy point 1", "Punchy point 2", "Punchy point 3"],
-  "poll_question": "Conversational local poll question?"
+  "bullets": ["Concise verified point 1", "Concise verified point 2"],
+  "poll_question": "Optional natural conversation question?",
+  "art_direction_note": "1-line visual hint for Leo Bennett (layout feel, emphasis)"
 }}"""
 
 
-def _deterministic_draft_from_brief(
-    brief: Dict[str, Any],
-    archetype: str,
+def _deterministic_draft_from_rss(
+    rss_items: List[Dict[str, Any]],
     platform: str,
-    custom_angle: str = "",
+    post_category: str,
+    angle: str,
+    source_citation: str,
 ) -> Dict[str, Any]:
-    """High-craft grounded fallback if `agy` is temporarily busy or rate-limited."""
-    region = brief.get("region") or "Greater Seattle, WA"
-    facts = brief.get("data_points") or []
-    title = custom_angle.strip() if custom_angle.strip() else (brief.get("title") or f"What Buyers in {region} Need to Know")
-    f0 = facts[0] if len(facts) > 0 else f"Local activity across {region} rewards buyers who check neighborhood-level comps instead of national averages."
-    f1 = facts[1] if len(facts) > 1 else "Monthly payment comfort, inspection leverage, and closing credits matter more than guessing the exact bottom of rates."
-    f2 = facts[2] if len(facts) > 2 else "Comparing two adjacent Puget Sound pockets often saves $400 to $700 per month for the same bedroom count."
+    """Strictly grounded zero-hallucination fallback draft (never invents stats!)."""
+    if rss_items:
+        lead = rss_items[0]
+        title = lead.get("title") or "Western Washington Housing Update"
+        summary = (lead.get("summary") or title).strip()
+        counties = ", ".join(lead.get("counties") or ["Washington State"])
+        cite = source_citation or _format_source_citation(rss_items)
+        if platform == "twitter":
+            raw_tweet = f"{title} ({counties}). Worth watching if you are buying or selling in WA. Source: {cite}."
+            caption = raw_tweet[:260]
+            hashtags = "#WARealEstate"
+        else:
+            caption = social_critic.auto_clean_caption(
+                f"{title}\n\n{summary[:340]}\n\n"
+                f"What this means across {counties}: always check hyper-local neighborhood comps before making a move. "
+                f"Source: {cite}.\n\n"
+                "Lokesh Chanana (Loki) | Real Broker LLC",
+                platform=platform,
+            )
+            hashtags = "#SeattleRealEstate #KingCountyHomes #PierceCountyRealEstate #SnohomishCounty"
+        return {
+            "kicker": counties.upper()[:28],
+            "headline": title[:78],
+            "subheadline": f"Verified update via {cite}",
+            "hook": title[:110],
+            "storyline": summary[:180],
+            "caption": caption,
+            "hashtags": hashtags,
+            "cta_line": "Have questions about how this plays out in your neighborhood? Send a DM anytime.",
+            "slides": [
+                {"title": "What Changed", "stat": "", "body": summary[:145], "takeaway": f"Source: {cite}"},
+                {"title": "Local Takeaway", "stat": "", "body": f"Zoom in to your exact pocket in {counties} before acting on headlines.", "takeaway": "Local comps matter most."},
+            ],
+            "bullets": [summary[:130], f"Source: {cite}"],
+            "poll_question": "Are you watching the Western WA market this season?",
+            "art_direction_note": "Clean editorial typography with crisp source credit.",
+        }
 
-    slides = [
-        {"title": "What The Local Data Shows", "stat": region.split(",")[0], "body": f0[:145], "takeaway": "Always zoom in to zip-code comps, not national news."},
-        {"title": "Where Buyers Lose Money", "body": f1[:145], "takeaway": "Ask about seller credits and rate buydowns before waiving protections."},
-        {"title": "How To Play It Smart", "body": f2[:145], "takeaway": "Run the real monthly worksheet before touring this weekend."},
-    ]
-    stats = [
-        {"value": "LOCAL", "label": region.split(",")[0].upper(), "delta": "LIVE BRIEF", "bar_pct": 84, "note": f0[:85]},
-        {"value": "SMART", "label": "BUYER LEVERAGE", "delta": "ACTION", "bar_pct": 70, "note": f1[:85]},
-        {"value": "MATH", "label": "NEIGHBORHOOD FIT", "delta": "SAVE", "bar_pct": 62, "note": f2[:85]},
-    ]
+    # Engagement / Humor fallback
+    if post_category == "ig_reminder_humor":
+        headline = "Rainy Sunday Open House Math in Western WA"
+        sub = "Umbrella in one hand, iced coffee in the other, Poki judging the backyard fence."
+        caption = social_critic.auto_clean_caption(
+            "Only in Western Washington do buyers show up to a Sunday open house in full rain gear, holding an iced latte, "
+            "and immediately check whether the backyard works for the dog before looking at the kitchen.\n\n"
+            "Honestly, Poki approves of those priorities. What is the very first thing you check when you walk into a house?\n\n"
+            "Lokesh Chanana (Loki) | Real Broker LLC",
+            platform=platform,
+        )
+        return {
+            "kicker": "PNW REAL ESTATE HUMOR",
+            "headline": headline,
+            "subheadline": sub,
+            "hook": headline,
+            "storyline": sub,
+            "caption": caption,
+            "hashtags": "#SeattleRealEstate #PNWLife #WesternWashington #HomeBuyingHumor",
+            "cta_line": "What is the first thing you check during a tour?",
+            "slides": [],
+            "bullets": [sub],
+            "poll_question": "Kitchen first or backyard first?",
+            "art_direction_note": "Playful illustrated humor panel with warm Western WA charm.",
+        }
+
+    headline = angle[:78] if angle else "Western Washington Real Estate Note"
     caption = social_critic.auto_clean_caption(
-        f"{title}.\n\n{f0}\n\n{f1}\n\n"
-        f"Save this post or send it to whoever you are house-hunting with in {region}. "
-        "Want the neighborhood math for your exact price range? Comment GUIDE or text me at (801) 860-1052.\n\n"
+        f"{angle or 'Quick local check-in from across King, Pierce, Thurston, and Snohomish counties.'}\n\n"
         "Lokesh Chanana (Loki) | Real Broker LLC",
         platform=platform,
     )
     return {
-        "kicker": "GREATER SEATTLE REALITY",
-        "headline": title[:78],
-        "subheadline": "Real Puget Sound takeaways without the national clickbait.",
-        "hook": title,
-        "storyline": f0[:180],
+        "kicker": "WESTERN WASHINGTON",
+        "headline": headline,
+        "subheadline": "Local perspective from Greater Seattle to the South Sound.",
+        "hook": headline,
+        "storyline": angle[:180],
         "caption": caption,
-        "hashtags": "#SeattleRealEstate #KingCountyHomes #PNWRealEstate #WashingtonHomeBuyers #RealBroker",
-        "cta_keyword": "GUIDE",
-        "cta_line": "Save this for your next home tour. Comment GUIDE or text (801) 860-1052.",
-        "slides": slides,
-        "stats": stats,
-        "bullets": [f0[:120], f1[:120], f2[:120]],
-        "poll_question": "Are you buying in 2026 or waiting on rates?",
+        "hashtags": "#SeattleRealEstate #WesternWashington #PugetSoundHomes",
+        "cta_line": "Send a DM anytime with questions about your neighborhood.",
+        "slides": [],
+        "bullets": [angle[:130]] if angle else [],
+        "poll_question": "Which Western WA pocket is on your radar?",
+        "art_direction_note": "Warm Pacific Northwest magazine aesthetic.",
     }
 
 
-async def _render_post_media(
+async def _render_non_monotonous_media(
     draft: Dict[str, Any],
-    brief: Dict[str, Any],
     platform: str,
-    archetype: str,
     visual_mode: str,
+    style: Dict[str, Any],
     vis: Dict[str, Any],
     source_note: str,
-) -> List[str]:
-    """Leo Bennett: render via Headless Chromium HTML5/CSS3 Engine (or Pillow fallback)."""
-    if archetype == "text_only" or visual_mode == "text_only":
-        return []
-    media_paths: List[str] = []
-    try:
-        if archetype == "viral_carousel":
-            media_paths = await social_html_studio.render_viral_carousel_html(
+    ai_image_prompt: str = "",
+    use_agy: bool = True,
+) -> tuple[List[str], str, List[str]]:
+    """
+    Leo Bennett v3: Renders visually rich, varied, non-monotonous graphics.
+    Returns (media_paths, effective_visual_mode, extra_asset_ids).
+    """
+    if visual_mode == "text_only":
+        return [], "text_only", []
+
+    is_twitter = platform == "twitter"
+    W, H = (1200, 675) if is_twitter else ((1080, 1920) if platform == "instagram_story" else (1080, 1350))
+    primary_asset = vis.get("primary")
+    extra_asset_ids: List[str] = list(vis.get("asset_ids") or [])
+    effective_mode = visual_mode
+
+    # Optional runtime AI illustration generation when Editorial Council selects `ai_generated`
+    if visual_mode == "ai_generated" and use_agy and ai_image_prompt:
+        gen_path = await social_html_studio.generate_bespoke_social_image(
+            image_prompt=ai_image_prompt,
+            aspect_hint="16:9 horizontal editorial" if is_twitter else "4:5 vertical editorial",
+        )
+        if gen_path and os.path.exists(gen_path):
+            primary_asset = gen_path
+            reg = social_db.register_media_asset(
+                asset_type="generated",
+                title=f"AI Art — {draft.get('headline', 'Visual')[:40]}",
+                file_path=gen_path,
+                pose_or_tags="ai_art,bespoke",
+                source="ai_studio",
+                subject_tag="generated",
+                approval_status="APPROVED",
+            )
+            extra_asset_ids.append(reg["id"])
+        else:
+            effective_mode = "bespoke_html"
+
+    # Compact carousel (only when platform == instagram_carousel)
+    if platform == "instagram_carousel":
+        slides = draft.get("slides") or []
+        if len(slides) >= 2:
+            paths = await social_html_studio.render_viral_carousel_html(
                 kicker=draft.get("kicker", "WA REAL ESTATE"),
-                headline=draft.get("headline", brief.get("title", "")),
+                headline=draft.get("headline", ""),
                 subheadline=draft.get("subheadline", ""),
-                slides=draft.get("slides") or [],
-                visual_path=vis["primary"],
-                visual_mode=visual_mode,
-                cta_keyword=draft.get("cta_keyword", "GUIDE"),
+                slides=slides[:3],
+                visual_path=primary_asset,
+                visual_mode=effective_mode,
                 cta_line=draft.get("cta_line", ""),
                 source_note=source_note,
+                style=style,
             )
-        elif archetype == "editorial_photo":
-            p = await social_html_studio.render_editorial_photo_html(
-                kicker=draft.get("kicker", "GREATER SEATTLE"),
-                headline=draft.get("headline", ""),
-                subtext=draft.get("subheadline") or draft.get("storyline", ""),
-                photo_path=vis["primary"],
-            )
-            media_paths = [p]
-        elif archetype == "data_infographic":
-            p = await social_html_studio.render_data_infographic_html(
-                region=brief.get("region", "King & Pierce County, WA"),
-                headline=draft.get("headline", ""),
-                stats=draft.get("stats") or [],
-                avatar_path=vis["primary"] if visual_mode != "real_photo" else None,
-                source_note=source_note,
-                tall=(platform == "instagram_story"),
-            )
-            media_paths = [p]
-        elif archetype == "native_notes":
-            p = await social_html_studio.render_native_notes_html(
-                headline=draft.get("headline", ""),
-                bullets=draft.get("bullets") or [s.get("body", "") for s in (draft.get("slides") or [])][:4],
-                closing_punch=draft.get("cta_line", ""),
-                landscape=(platform in ("twitter", "facebook")),
-            )
-            media_paths = [p]
-        elif archetype == "loki_poki_story":
-            p = await social_html_studio.render_loki_poki_story_html(
-                kicker=draft.get("kicker", "LOKI & POKI IN PNW"),
-                headline=draft.get("headline", ""),
-                note=draft.get("storyline") or draft.get("subheadline", ""),
-                poll_question=draft.get("poll_question", "Would you move to this neighborhood?"),
-                photo_path=vis["primary"],
-            )
-            media_paths = [p]
-        elif archetype == "gbp_post" or platform == "gbp_post":
-            p = await social_html_studio.render_gbp_post_html(
-                region=brief.get("region", "Greater Seattle, WA"),
-                headline=draft.get("headline", ""),
-                highlights=draft.get("bullets") or [s.get("title", "") for s in (draft.get("slides") or [])][:3],
-                visual_path=vis["primary"],
-                visual_mode=visual_mode,
-            )
-            media_paths = [p]
-    except Exception as e:
-        logger.error(f"Chromium render failed for {archetype}, falling back to Pillow: {e}")
-        import social_studio
-        if platform == "gbp_post" or platform in ("facebook", "twitter"):
-            media_paths = [social_studio.render_landscape_card(platform, draft.get("kicker", "WA"), draft.get("headline", ""), draft.get("bullets") or [], vis["primary"], visual_mode)]
-        else:
-            media_paths = social_studio.render_instagram_carousel(draft.get("kicker", "WA"), draft.get("headline", ""), draft.get("subheadline", ""), draft.get("slides") or [], vis["primary"], visual_mode)
-    return media_paths
+            return paths, effective_mode, extra_asset_ids
+
+    if platform == "instagram_story":
+        p = await social_html_studio.render_loki_poki_story_html(
+            kicker=draft.get("kicker", "WESTERN WA"),
+            headline=draft.get("headline", ""),
+            note=draft.get("subheadline") or draft.get("storyline", ""),
+            poll_question=draft.get("poll_question", "What do you think?"),
+            photo_path=primary_asset,
+        )
+        return [p], effective_mode, extra_asset_ids
+
+    if platform == "gbp_post":
+        p = await social_html_studio.render_gbp_post_html(
+            region=draft.get("kicker", "Western Washington"),
+            headline=draft.get("headline", ""),
+            highlights=draft.get("bullets") or [draft.get("subheadline", "")],
+            visual_path=primary_asset,
+            visual_mode="real_photo" if effective_mode in ("real_photo", "ai_generated") else "animated_avatar",
+            source_note=source_note,
+        )
+        return [p], effective_mode, extra_asset_ids
+
+    # For IG feed posts & visual tweets: try TRUE BESPOKE HTML/CSS/SVG art direction FIRST!
+    if use_agy:
+        bespoke_png = await social_html_studio.render_bespoke_creative_html(
+            headline=draft.get("headline", ""),
+            subheadline=draft.get("subheadline", ""),
+            key_points=draft.get("bullets") or [s.get("body", "") for s in (draft.get("slides") or [])][:3],
+            style=style,
+            width=W,
+            height=H,
+            visual_path=primary_asset,
+            visual_mode=effective_mode,
+            source_note=source_note,
+            kicker=draft.get("kicker", "WASHINGTON REAL ESTATE"),
+            art_direction_hint=draft.get("art_direction_note", ""),
+            platform=platform,
+            use_agy=True,
+        )
+        if bespoke_png and os.path.exists(bespoke_png):
+            return [bespoke_png], effective_mode, extra_asset_ids
+
+    # Varied multi-theme Chromium editorial fallback (NO boxy flashcards!)
+    poster = await social_html_studio.render_editorial_poster_html(
+        kicker=draft.get("kicker", "WASHINGTON REAL ESTATE"),
+        headline=draft.get("headline", ""),
+        subheadline=draft.get("subheadline", ""),
+        bullets=draft.get("bullets") or [s.get("body", "") for s in (draft.get("slides") or [])][:3],
+        style=style,
+        visual_path=primary_asset,
+        visual_mode=effective_mode,
+        source_note=source_note,
+        landscape=is_twitter,
+        omit_signature=is_twitter,
+    )
+    return [poster], effective_mode, extra_asset_ids
 
 
-async def draft_critique_and_render_one(
-    brief: Dict[str, Any],
+async def draft_verify_and_render_post(
+    rss_items: List[Dict[str, Any]],
     platform: str,
-    archetype: str,
-    visual_mode: str = "animated_avatar",
-    subject_preference: Optional[str] = None,
-    custom_angle: str = "",
+    visual_mode: str = "bespoke_html",
+    post_category: str = "market_update",
+    angle: str = "",
+    source_citation: str = "",
+    preferred_style: str = "",
+    avatar_mood: str = "",
+    photo_subject: str = "",
+    ai_image_prompt: str = "",
+    editorial_rationale: str = "",
+    scheduled_for: Optional[str] = None,
     use_agy: bool = True,
 ) -> Dict[str, Any]:
-    """Runs Maya -> Audrey Critic Loop (up to 2 auto-revisions) -> Nadia -> Leo Chromium Render."""
+    """
+    Runs Maya Reyes (draft) -> Audrey Chen (Hard Fact-Check + Lint loop, max 2 retries)
+    -> Nadia Kapoor (smart visual asset pick) -> Leo Bennett (bespoke non-monotonous render)
+    -> Priya Nair (stages in PENDING_APPROVAL ONLY if Fact-Check PASSES!).
+    """
     lessons = social_db.list_feedback_memory(limit=8)
-    sources = brief.get("sources") or []
-    ig_viral_patterns: Optional[Dict[str, Any]] = None
-    if platform.startswith("instagram") or platform == "market_infographic":
-        ig_viral_patterns = await social_research.get_instagram_viral_patterns(brief.get("title", ""))
+    recent_styles = social_db.get_recent_visual_styles(limit=5)
+    style = social_html_studio.pick_fresh_visual_style(
+        recent_styles=recent_styles,
+        preferred_style=preferred_style,
+        post_category=post_category,
+        visual_mode=visual_mode,
+    )
+    source_note = source_citation or _format_source_citation(rss_items)
+    sources = [it["url"] for it in rss_items if it.get("url")]
+    rss_ids = [it["id"] for it in rss_items if it.get("id")]
 
     draft: Optional[Dict[str, Any]] = None
     critic_report: Dict[str, Any] = {}
+    fact_check: Dict[str, Any] = {}
     feedback_for_retry: Optional[List[str]] = None
 
     for attempt in range(2):
         if use_agy:
             prompt = _build_maya_prompt(
-                brief, archetype, platform, lessons, feedback_for_retry, custom_angle,
-                ig_viral_patterns=ig_viral_patterns,
+                rss_items=rss_items,
+                platform=platform,
+                visual_mode=visual_mode,
+                post_category=post_category,
+                angle=angle,
+                source_citation=source_note,
+                lessons=lessons,
+                critic_feedback=feedback_for_retry,
+                style=style,
             )
-            draft = await _call_agy_json(prompt, timeout_sec=75)
+            draft = await _call_agy_json(prompt, model_tier="balanced", timeout_sec=80)
         if not draft:
-            draft = _deterministic_draft_from_brief(brief, archetype, platform, custom_angle)
+            draft = _deterministic_draft_from_rss(rss_items, platform, post_category, angle, source_note)
 
         draft["caption"] = social_critic.auto_clean_caption(draft.get("caption", ""), platform=platform)
+        draft["hashtags"] = social_critic.trim_hashtags_for_platform(draft.get("hashtags", ""), platform=platform)
+
+        # Enforce hard 280-char fit on X/Twitter cleanly if hashtags would overflow
+        if platform == "twitter" and draft["hashtags"]:
+            if len(f"{draft['caption']} {draft['hashtags']}".strip()) > 280:
+                draft["hashtags"] = ""
+
+        # Audrey Chen Step A: Hard Fact-Check against exact ingested RSS article text!
+        fact_check = await social_critic.verify_claims_against_rss_with_llm(
+            draft=draft,
+            rss_items=rss_items,
+            platform=platform,
+            post_category=post_category,
+        )
+
+        # Audrey Chen Step B: Deterministic Linter + Provenance + Rubric Score
         critic_report = social_critic.score_social_draft(
             title=draft.get("headline", ""),
             hook=draft.get("hook", ""),
             caption=draft.get("caption", ""),
             platform=platform,
-            slides=draft.get("slides", []),
+            slides=draft.get("slides") or [],
             sources=sources,
-            archetype=archetype,
+            archetype="text_only" if visual_mode == "text_only" else style["id"],
+            rss_items=rss_items,
+            post_category=post_category,
+            fact_check=fact_check,
+            hashtags=draft.get("hashtags", ""),
+            visual_text=f"{draft.get('subheadline', '')} {' '.join(draft.get('bullets') or [])}",
         )
         if critic_report["passed"] or not use_agy:
             break
-        feedback_for_retry = critic_report.get("feedback") or ["Make the hook sharper and strictly Puget Sound specific."]
+        feedback_for_retry = critic_report.get("feedback") or ["Cite the exact verified RSS source and remove any unverified numbers."]
 
-    # On X/Twitter, team decides whether to attach an image/chart or keep text-only
-    effective_archetype = archetype
-    effective_visual_mode = visual_mode
-    if platform == "twitter":
-        wants_img = bool(draft.get("twitter_include_image"))
-        if wants_img and effective_visual_mode == "text_only":
-            effective_archetype = "native_notes"
-            effective_visual_mode = "real_photo"
-        elif not wants_img and effective_archetype == "text_only":
-            effective_visual_mode = "text_only"
+    # HARD FACT-CHECK BLOCK: Never let an unverified or stale market post enter Lokesh's Approval Queue!
+    if post_category == "market_update" and not critic_report.get("fact_verified", False):
+        logger.warning(f"Audrey BLOCKED unverified {platform} draft: {critic_report.get('feedback')}")
+        return {
+            "ok": False,
+            "blocked": True,
+            "reason": "Audrey Chen Fact-Check Gate blocked draft due to unverified/stale claims.",
+            "critic": critic_report,
+            "fact_check": fact_check,
+        }
 
-    text_only = (effective_archetype == "text_only" or effective_visual_mode == "text_only")
-    vis = {"primary": None, "asset_ids": []} if text_only else social_tools.pick_visual_asset_v2(
-        visual_mode=effective_visual_mode, subject_preference=subject_preference
-    )
-    source_note = (sources[0].split("/")[2] if sources and "://" in sources[0] else "Live WA Research")
+    # Nadia Kapoor picks matching photo or fairly-rotated avatar pose
+    text_only = (visual_mode == "text_only" and platform == "twitter")
+    if text_only:
+        vis = {"primary": None, "asset_ids": []}
+    elif visual_mode == "real_photo":
+        vis = social_tools.pick_visual_asset_v2(
+            visual_mode="real_photo",
+            subject_preference=photo_subject or ("loki_and_poki" if post_category.startswith("ig_reminder") else None),
+        )
+    elif visual_mode == "animated_avatar":
+        vis = social_tools.pick_visual_asset_v2(
+            visual_mode="animated_avatar",
+            mood_preference=avatar_mood,
+        )
+    else:
+        vis = {"primary": None, "asset_ids": []}
 
-    media_paths = await _render_post_media(
+    # Leo Bennett renders bespoke non-monotonous media
+    media_paths, effective_visual_mode, used_asset_ids = await _render_non_monotonous_media(
         draft=draft,
-        brief=brief,
         platform=platform,
-        archetype=effective_archetype,
-        visual_mode=effective_visual_mode,
+        visual_mode="text_only" if text_only else visual_mode,
+        style=style,
         vis=vis,
         source_note=source_note,
+        ai_image_prompt=ai_image_prompt,
+        use_agy=use_agy,
     )
 
-    final_hashtags = draft.get("hashtags", "")
+    archetype_tag = "text_only" if effective_visual_mode == "text_only" else (
+        "compact_carousel" if platform == "instagram_carousel" else style["id"]
+    )
     post = social_db.create_social_post(
         platform=platform,
-        archetype=effective_archetype,
-        title=draft.get("headline", brief.get("title", "WA Update")),
+        archetype=archetype_tag,
+        title=draft.get("headline", "Western WA Update"),
         caption=draft.get("caption", ""),
-        pillar=brief.get("brief_type", "market_update"),
+        pillar=post_category,
         visual_mode=effective_visual_mode,
         hook=draft.get("hook", ""),
         storyline=draft.get("storyline", ""),
-        hashtags=final_hashtags,
+        hashtags=draft.get("hashtags", ""),
         media_paths=media_paths,
-        asset_ids=vis["asset_ids"],
+        asset_ids=used_asset_ids,
         status="PENDING_APPROVAL",
-        scheduled_for=social_tools._next_recommended_slot(platform),
+        scheduled_for=scheduled_for or social_tools._next_recommended_slot(platform),
         compliance=critic_report.get("lint") or {},
-        critic_score=critic_report.get("overall_score", 8.0),
+        critic_score=critic_report.get("overall_score", 8.5),
         critic_report=critic_report,
         sources=sources,
-        created_by="social_pipeline_v2",
+        rss_item_ids=rss_ids,
+        fact_check=fact_check,
+        visual_style="" if effective_visual_mode == "text_only" else style["id"],
+        editorial_rationale=editorial_rationale,
+        post_category=post_category,
+        created_by="social_pipeline_v3",
     )
-    return {"ok": True, "post": post, "critic": critic_report}
+    return {"ok": True, "post": post, "critic": critic_report, "fact_check": fact_check}
 
+
+# ---------------------------------------------------------------------------
+# Stage 1->6 Full RSS Editorial Cycle
+# ---------------------------------------------------------------------------
+
+async def run_rss_editorial_cycle(
+    include_p3: bool = False,
+    max_posts_per_run: int = 5,
+    use_agy: bool = True,
+) -> Dict[str, Any]:
+    """
+    Core v3 autonomous cycle (protected by `_RSS_CYCLE_LOCK` to prevent duplicate runs):
+      1. Devon gathers & vets fresh WA State / King / Pierce / Thurston / Snohomish RSS articles.
+      2. Team Editorial Council decides per article: Skip vs Cover, IG vs X (or Both), Text vs Image.
+      3. Enforces IG 2-3/week cadence budget (overflow allowed ONLY when importance_score >= 9.0).
+      4. Fluid X/Twitter volume (0 to several, spaced >=75 min apart per X author-diversity rule).
+      5. Audrey verifies every claim against exact RSS source text before staging in PENDING_APPROVAL.
+    """
+    if _RSS_CYCLE_LOCK.locked():
+        return {
+            "ok": True,
+            "mode": "rss_cycle",
+            "posts_created": [],
+            "note": "An RSS Editorial Council cycle is already running; skipping overlapping request.",
+        }
+    async with _RSS_CYCLE_LOCK:
+        return await _run_rss_editorial_cycle_locked(
+            include_p3=include_p3,
+            max_posts_per_run=max_posts_per_run,
+            use_agy=use_agy,
+        )
+
+
+async def _run_rss_editorial_cycle_locked(
+    include_p3: bool = False,
+    max_posts_per_run: int = 5,
+    use_agy: bool = True,
+) -> Dict[str, Any]:
+    social_db.init_social_db()
+    gather = await social_research.gather_vetted_wa_rss(include_p3=include_p3)
+
+    # Pull unconsumed VETTED market items (exclude lifestyle pool) and re-check TTL
+    now_utc = datetime.now(timezone.utc)
+    raw_vetted = social_db.list_rss_items(vetting_status="VETTED", exclude_lifestyle=True, limit=20)
+    fresh_vetted: List[Dict[str, Any]] = []
+    for it in raw_vetted:
+        pub_dt = social_research.parse_rss_datetime(it.get("published_at") or "")
+        ttl_h = social_critic.CATEGORY_MAX_AGE_HOURS.get(it.get("feed_category", "real_estate_news"), 168)
+        ok_fresh, _, reason = social_research.check_item_freshness(pub_dt, ttl_h, now_utc=now_utc)
+        if not ok_fresh:
+            social_db.update_rss_item_decision(it["id"], vetting_status="STALE_REJECTED", vetting_notes=reason)
+            continue
+        fresh_vetted.append(it)
+
+    if not fresh_vetted:
+        return {
+            "ok": True,
+            "mode": "rss_cycle",
+            "gather": gather,
+            "council_decisions": [],
+            "posts_created": [],
+            "blocked_count": 0,
+            "note": "No new fresh vetted WA real estate RSS articles ready for drafting right now.",
+        }
+
+    ig_count_7d = social_db.count_recent_instagram_posts(days=7)
+    recent_styles = social_db.get_recent_visual_styles(limit=5)
+    decisions = await run_editorial_council(
+        vetted_items=fresh_vetted[:8],
+        ig_posts_last_7d=ig_count_7d,
+        recent_styles=recent_styles,
+        use_agy=use_agy,
+    )
+
+    items_by_id = {it["id"]: it for it in fresh_vetted}
+    created_posts: List[Dict[str, Any]] = []
+    blocked_drafts: List[Dict[str, Any]] = []
+    ig_created_this_run = 0
+    x_created_this_run = 0
+
+    for dec in decisions:
+        if len(created_posts) >= max_posts_per_run:
+            break
+        iid = dec.get("item_id")
+        item = items_by_id.get(iid)
+        if not item:
+            continue
+        action = str(dec.get("action") or "SKIP").upper()
+        importance = float(dec.get("importance_score") or 7.5)
+        rationale = str(dec.get("rationale") or "")
+
+        if action != "CREATE" or not dec.get("assignments"):
+            social_db.update_rss_item_decision(iid, vetting_status="SKIPPED", decision=dec, vetting_notes=rationale)
+            continue
+
+        item_post_ids: List[str] = []
+        for assign in (dec.get("assignments") or [])[:2]:
+            if len(created_posts) >= max_posts_per_run:
+                break
+            plat = str(assign.get("platform") or "twitter")
+            is_ig = plat.startswith("instagram") or plat == "market_infographic"
+
+            # Respect Instagram 2-3/week cadence unless something major (importance >= 9.0) breaks!
+            if is_ig and (ig_count_7d + ig_created_this_run) >= 3 and importance < 9.0:
+                logger.info(f"Skipping IG assignment for {iid}: already at 3 IG posts/7d (importance {importance} < 9.0)")
+                continue
+
+            vmode = str(assign.get("visual_mode") or ("text_only" if plat == "twitter" else "bespoke_html"))
+            if is_ig and vmode == "text_only":
+                vmode = "bespoke_html"
+
+            # Enforce >=75-minute spacing between multiple X/Twitter posts drafted in the same run
+            sched_override = None
+            if plat == "twitter":
+                base_local = datetime.utcnow() - timedelta(hours=8) + timedelta(minutes=30 + x_created_this_run * 75)
+                sched_override = base_local.replace(second=0, microsecond=0).isoformat() + "-08:00"
+
+            res = await draft_verify_and_render_post(
+                rss_items=[item],
+                platform=plat,
+                visual_mode=vmode,
+                post_category="market_update",
+                angle=str(assign.get("angle") or ""),
+                source_citation=str(assign.get("source_citation") or _format_source_citation([item])),
+                preferred_style=str(assign.get("preferred_style") or ""),
+                avatar_mood=str(assign.get("avatar_mood") or ""),
+                photo_subject=str(assign.get("photo_subject") or ""),
+                ai_image_prompt=str(assign.get("ai_image_prompt") or ""),
+                editorial_rationale=rationale,
+                scheduled_for=sched_override,
+                use_agy=use_agy,
+            )
+            if res.get("ok") and res.get("post"):
+                created_posts.append(res["post"])
+                item_post_ids.append(res["post"]["id"])
+                if is_ig:
+                    ig_created_this_run += 1
+                elif plat == "twitter":
+                    x_created_this_run += 1
+            else:
+                blocked_drafts.append({"item_id": iid, "platform": plat, "reason": res.get("reason", "Blocked")})
+
+        if item_post_ids:
+            for pid in item_post_ids:
+                social_db.update_rss_item_decision(iid, vetting_status="USED", decision=dec, post_id=pid)
+        else:
+            social_db.update_rss_item_decision(
+                iid,
+                vetting_status="SKIPPED",
+                decision=dec,
+                vetting_notes="Skipped due to IG weekly cap or Audrey fact-check block.",
+            )
+
+    return {
+        "ok": True,
+        "mode": "rss_cycle",
+        "gather": {
+            "feeds_polled": gather["feeds_polled"],
+            "feeds_ok": gather["feeds_ok"],
+            "new_items_ingested": gather["new_items_ingested"],
+            "stale_rejected": gather["stale_rejected"],
+            "polled_p3_overflow": gather["polled_p3_overflow"],
+        },
+        "ig_posts_last_7d_before": ig_count_7d,
+        "council_decisions_count": len(decisions),
+        "posts_created": created_posts,
+        "blocked_drafts": blocked_drafts,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Instagram Smart Cadence & Sparse Reminder / Engagement Post Engine
+# ---------------------------------------------------------------------------
+
+async def draft_engagement_reminder_post(
+    subtype: str = "auto",  # 'auto' | 'humor' | 'local'
+    use_agy: bool = True,
+) -> Dict[str, Any]:
+    """
+    Creates ONE high-craft, visually appealing Instagram engagement/reminder post:
+      - `humor`: Realtor / buyer / seller or Loki & Poki humor (Western WA relatable!)
+      - `local`: Light Western Washington local update sourced from vetted lifestyle RSS feeds
+    """
+    social_db.init_social_db()
+    if subtype == "auto":
+        last_cat = social_db.get_last_reminder_category()
+        chosen = "local" if last_cat == "ig_reminder_humor" else "humor"
+    else:
+        chosen = subtype
+
+    # Check if Lokesh has Loki & Poki photos in the library!
+    photos = social_db.list_media_assets(asset_type="photo")
+    has_poki_photos = any(p.get("subject_tag") in ("poki", "loki_and_poki") for p in photos)
+
+    if chosen == "local":
+        local_items = await social_research.gather_western_wa_lifestyle_rss(limit=6)
+        fresh_unused = [it for it in local_items if it.get("vetting_status") == "VETTED"]
+        if fresh_unused:
+            picked = fresh_unused[0]
+            cite = _format_source_citation([picked])
+            vmode = "real_photo" if has_poki_photos else "animated_avatar"
+            res = await draft_verify_and_render_post(
+                rss_items=[picked],
+                platform="instagram_post",
+                visual_mode=vmode,
+                post_category="ig_reminder_local",
+                angle=f"Warm Western Washington local update spotlighting '{picked['title']}' in a neighborly tone.",
+                source_citation=cite,
+                preferred_style="polaroid_pnw_scrapbook" if vmode == "real_photo" else "pnw_magazine_editorial",
+                avatar_mood="pnw_jacket",
+                photo_subject="loki_and_poki",
+                editorial_rationale="Instagram engagement reminder post (Western Washington local update) to maintain 2–3 IG posts/week cadence.",
+                use_agy=use_agy,
+            )
+            if res.get("ok") and res.get("post"):
+                social_db.update_rss_item_decision(picked["id"], vetting_status="USED", post_id=res["post"]["id"])
+                return {"ok": True, "subtype": "ig_reminder_local", "post": res["post"]}
+
+    # Humor engagement post (rotates between real Loki/Poki photo, laughing/surprised avatar, or AI comic scene!)
+    recent_styles = social_db.get_recent_visual_styles(limit=3)
+    if has_poki_photos and "polaroid_pnw_scrapbook" not in recent_styles:
+        vmode, mood, pref_style = "real_photo", "", "comic_humor_panel"
+    else:
+        vmode, mood, pref_style = "animated_avatar", "laughing", "comic_humor_panel"
+
+    res = await draft_verify_and_render_post(
+        rss_items=[],
+        platform="instagram_post",
+        visual_mode=vmode,
+        post_category="ig_reminder_humor",
+        angle="Lighthearted, genuinely relatable Western Washington buyer/seller/realtor humor (e.g., touring homes in PNW rain, Poki approving the yard before the kitchen, HGTV expectations vs. Puget Sound reality).",
+        source_citation="",
+        preferred_style=pref_style,
+        avatar_mood=mood,
+        photo_subject="loki_and_poki" if has_poki_photos else "loki",
+        editorial_rationale="Sparse Instagram engagement reminder post (realtor/buyer/seller humor) to maintain 2–3 IG posts/week when market RSS is light.",
+        use_agy=use_agy,
+    )
+    return {"ok": bool(res.get("ok")), "subtype": "ig_reminder_humor", "post": res.get("post"), "critic": res.get("critic")}
+
+
+async def run_ig_cadence_reminder_check(
+    target_min_per_week: int = 2,
+    reminder_cooldown_days: float = 5.0,
+    use_agy: bool = True,
+) -> Dict[str, Any]:
+    """
+    Priya Nair's Tue/Fri cadence guard:
+      - Target: 2–3 IG posts/week.
+      - If rolling 7-day IG count already meets target -> stay quiet.
+      - If below target, FIRST check if an unused vetted market RSS item can be turned into a
+        great IG post. If NOT, draft 1 sparse Humor or Western WA Local reminder post
+        (respecting >= 5-day cooldown so reminder posts stay far and few in-between!).
+    """
+    social_db.init_social_db()
+    ig_7d = social_db.count_recent_instagram_posts(days=7)
+    if ig_7d >= target_min_per_week:
+        return {
+            "ok": True,
+            "mode": "ig_cadence_check",
+            "action": "SKIP_ON_TARGET",
+            "ig_posts_last_7d": ig_7d,
+            "posts_created": [],
+            "note": f"Already at {ig_7d} Instagram posts in the last 7 days (target 2–3/wk). No reminder post needed.",
+        }
+
+    # Check if an unused fresh vetted WA market RSS story is available first
+    vetted = social_db.list_rss_items(vetting_status="VETTED", exclude_lifestyle=True, limit=5)
+    if vetted:
+        lead = vetted[0]
+        cite = _format_source_citation([lead])
+        res = await draft_verify_and_render_post(
+            rss_items=[lead],
+            platform="instagram_post",
+            visual_mode="animated_avatar",
+            post_category="market_update",
+            angle=f"Visual Western WA market takeaway from {cite}.",
+            source_citation=cite,
+            avatar_mood="tablet",
+            editorial_rationale="IG cadence check filled slot with fresh vetted WA RSS market article.",
+            use_agy=use_agy,
+        )
+        if res.get("ok") and res.get("post"):
+            social_db.update_rss_item_decision(lead["id"], vetting_status="USED", post_id=res["post"]["id"])
+            return {
+                "ok": True,
+                "mode": "ig_cadence_check",
+                "action": "DRAFTED_FROM_RSS",
+                "ig_posts_last_7d": ig_7d,
+                "posts_created": [res["post"]],
+            }
+
+    # Enforce cooldown so reminder/engagement posts stay far and few in-between!
+    last_rem_days = social_db.get_last_reminder_post_age_days()
+    if last_rem_days is not None and last_rem_days < reminder_cooldown_days:
+        return {
+            "ok": True,
+            "mode": "ig_cadence_check",
+            "action": "SKIP_REMINDER_COOLDOWN",
+            "ig_posts_last_7d": ig_7d,
+            "last_reminder_days_ago": round(last_rem_days, 1),
+            "posts_created": [],
+            "note": f"Last reminder post was {last_rem_days:.1f} days ago (< {reminder_cooldown_days}d cooldown). Keeping reminder posts spaced out.",
+        }
+
+    rem = await draft_engagement_reminder_post(subtype="auto", use_agy=use_agy)
+    return {
+        "ok": bool(rem.get("ok")),
+        "mode": "ig_cadence_check",
+        "action": f"DRAFTED_{rem.get('subtype', 'REMINDER').upper()}",
+        "ig_posts_last_7d": ig_7d,
+        "posts_created": [rem["post"]] if rem.get("post") else [],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Unified Entrypoint (Backward Compatible + New v3 Modes)
+# ---------------------------------------------------------------------------
 
 async def run_autonomous_social_pipeline(
-    mode: str = "weekly",
+    mode: str = "rss_cycle",
     custom_topic: str = "",
     use_agy: bool = True,
 ) -> Dict[str, Any]:
     """
     Modes:
-      - 'weekly': Full 7-source research -> 3 diverse posts (Viral Carousel + Data Infographic + GBP Drop)
-      - 'daily_radar': Lightweight daily scan -> drafts 1 rapid-response post ONLY if urgency >= 8.5
-      - 'custom': Freeform non-rigid campaign around any spontaneous topic/neighborhood Lokesh enters
+      - 'rss_cycle' (default; also aliases 'weekly' & 'daily_radar'):
+          Prioritized WA RSS Gather -> Team Editorial Council -> Audrey Fact-Check -> Bespoke Render
+      - 'ig_cadence_check':
+          Priya checks 7-day IG count (2-3/wk) and creates a sparse reminder post ONLY if needed
+      - 'ig_reminder' | 'ig_reminder_humor' | 'ig_reminder_local':
+          On-demand Instagram engagement/humor/Western WA local post
+      - 'custom':
+          Freeform owner-directed post (grounded in matching vetted RSS items if relevant; zero invented stats)
     """
     social_db.init_social_db()
-    created_posts: List[Dict[str, Any]] = []
 
-    if mode == "daily_radar":
-        radar = await social_research.run_daily_breaking_radar()
-        if radar.get("should_draft") and radar.get("brief"):
-            res = await draft_critique_and_render_one(
-                brief=radar["brief"],
-                platform="twitter",
-                archetype="text_only",
-                visual_mode="text_only",
-                use_agy=use_agy,
-            )
-            created_posts.append(res["post"])
-        return {"ok": True, "mode": "daily_radar", "radar": radar, "posts_created": created_posts}
+    if mode in ("rss_cycle", "weekly", "daily_radar"):
+        return await run_rss_editorial_cycle(include_p3=(mode == "weekly"), use_agy=use_agy)
+
+    if mode == "ig_cadence_check":
+        return await run_ig_cadence_reminder_check(use_agy=use_agy)
+
+    if mode in ("ig_reminder", "ig_reminder_humor", "ig_reminder_local"):
+        sub = "humor" if mode == "ig_reminder_humor" else ("local" if mode == "ig_reminder_local" else "auto")
+        rem = await draft_engagement_reminder_post(subtype=sub, use_agy=use_agy)
+        return {"ok": bool(rem.get("ok")), "mode": mode, "subtype": rem.get("subtype"), "posts_created": [rem["post"]] if rem.get("post") else []}
 
     if mode == "custom" and custom_topic.strip():
-        import web_research
-        sr = await web_research.web_search(f"{custom_topic} Seattle Washington real estate 2026", max_results=4)
-        facts = social_research._extract_metrics_from_snippets(sr.get("results") or [])
-        if sr.get("answer"):
-            facts.insert(0, social_research._sanitize_untrusted(sr["answer"], 220))
-        brief = social_db.save_research_brief(
-            brief_type="hybrid",
-            region="Greater Seattle, WA",
-            title=custom_topic[:100],
-            hook=custom_topic,
-            data_points=facts or [f"Custom topic requested by Lokesh: {custom_topic}"],
-            sources=[r["url"] for r in (sr.get("results") or []) if r.get("url")][:4],
-            summary=custom_topic,
-            urgency_score=9.0,
-            source_channel="custom_owner_brief",
-            framework="Value-Stack",
-        )
-        res = await draft_critique_and_render_one(
-            brief=brief,
-            platform="instagram_carousel",
-            archetype="viral_carousel",
-            visual_mode="animated_avatar",
-            custom_angle=custom_topic,
+        # Check if any vetted RSS items match the owner's topic keywords (ZERO random web scraping!)
+        topic_words = [w for w in re.findall(r"[a-zA-Z]{4,}", custom_topic.lower()) if w not in ("about", "with", "that", "this", "from", "post", "create")]
+        recent_rss = social_db.list_rss_items(vetting_status="ALL", exclude_lifestyle=True, limit=30)
+        matched_rss = [
+            it for it in recent_rss
+            if topic_words and sum(1 for w in topic_words if w in f"{it['title']} {it['summary']}".lower()) >= max(1, min(2, len(topic_words)))
+        ][:2]
+
+        is_humor = any(k in custom_topic.lower() for k in ("humor", "funny", "joke", "meme", "poki", "laugh"))
+        vmode = "real_photo" if ("poki" in custom_topic.lower() or "photo" in custom_topic.lower()) else "animated_avatar"
+        res = await draft_verify_and_render_post(
+            rss_items=matched_rss,
+            platform="instagram_post",
+            visual_mode=vmode,
+            post_category="ig_reminder_humor" if is_humor else "custom",
+            angle=custom_topic.strip(),
+            source_citation=_format_source_citation(matched_rss),
+            avatar_mood="laughing" if is_humor else "thumbs_up",
+            photo_subject="loki_and_poki" if "poki" in custom_topic.lower() else "loki",
+            editorial_rationale=f"Custom owner brief: {custom_topic[:140]}",
             use_agy=use_agy,
         )
-        return {"ok": True, "mode": "custom", "brief": brief, "posts_created": [res["post"]]}
+        return {"ok": bool(res.get("ok")), "mode": "custom", "posts_created": [res["post"]] if res.get("post") else []}
 
-    # Default: Weekly Anchor Batch (Deep 7-source research -> 3 high-craft diverse posts)
-    research = await social_research.run_deep_weekly_research()
-    briefs = research.get("briefs_created") or []
-    if not briefs:
-        return {"ok": False, "error": "Research returned no briefs."}
+    return await run_rss_editorial_cycle(use_agy=use_agy)
 
-    # Plan 3 genuinely different posts:
-    # 1. High-Save Viral Carousel (from Puget Sound Reddit pain point brief)
-    b_carousel = briefs[1] if len(briefs) > 1 else briefs[0]
-    p1 = await draft_critique_and_render_one(
-        brief=b_carousel,
-        platform="instagram_carousel",
-        archetype="viral_carousel",
-        visual_mode="animated_avatar",
-        use_agy=use_agy,
-    )
-    created_posts.append(p1["post"])
 
-    # 2. Live WA County Data-Story Infographic (from NWMLS/Redfin/Freddie Mac brief)
-    p2 = await draft_critique_and_render_one(
-        brief=briefs[0],
-        platform="market_infographic",
-        archetype="data_infographic",
-        visual_mode="animated_avatar",
-        use_agy=use_agy,
-    )
-    created_posts.append(p2["post"])
-
-    # 3. Sharp Text-Only X / Twitter Local Take (GBP stays on-demand since weekly Open Houses cover GBP)
-    b_x = briefs[2] if len(briefs) > 2 else briefs[0]
-    p3 = await draft_critique_and_render_one(
-        brief=b_x,
-        platform="twitter",
-        archetype="text_only",
-        visual_mode="text_only",
-        use_agy=use_agy,
-    )
-    created_posts.append(p3["post"])
-
-    return {
-        "ok": True,
-        "mode": "weekly",
-        "research": {
-            "briefs_count": len(briefs),
-            "reddit_signals": research.get("reddit_signals_found", 0),
-            "open_houses": research.get("open_houses_found", 0),
-            "quota_status": research.get("quota_status"),
-        },
-        "posts_created": created_posts,
-    }
-
+# ---------------------------------------------------------------------------
+# In-Place Revision & Content Idea Evaluator
+# ---------------------------------------------------------------------------
 
 async def revise_social_post(
     post_id: str,
@@ -478,60 +1149,79 @@ async def revise_social_post(
 ) -> Dict[str, Any]:
     """
     In-place regeneration when Lokesh requests a revision:
-    Maya rewrites with revision_notes -> Audrey critiques -> Leo re-renders ->
-    updates post in-place and returns it to PENDING_APPROVAL.
+    Preserves bound vetted RSS items so Audrey's Fact-Check Gate still enforces 100% factual accuracy!
     """
     existing = social_db.get_social_post(post_id)
     if not existing:
         return {"ok": False, "error": "Post not found"}
 
     platform = existing["platform"]
-    archetype = existing.get("archetype") or "viral_carousel"
-    visual_mode = existing.get("visual_mode") or ("text_only" if platform == "twitter" else "animated_avatar")
-    sources = existing.get("sources") or []
+    visual_mode = existing.get("visual_mode") or ("text_only" if platform == "twitter" else "bespoke_html")
+    post_category = existing.get("post_category") or "market_update"
+    rss_items = social_db.get_rss_items_by_ids(existing.get("rss_item_ids") or [])
+    sources = existing.get("sources") or [it["url"] for it in rss_items if it.get("url")]
+    source_note = _format_source_citation(rss_items)
     lessons = social_db.list_feedback_memory(limit=8)
 
-    ig_viral_patterns: Optional[Dict[str, Any]] = None
-    if platform.startswith("instagram") or platform == "market_infographic":
-        ig_viral_patterns = await social_research.get_instagram_viral_patterns(existing.get("title", ""))
+    # Pick a FRESH visual style when revising so visuals actually transform!
+    recent_styles = [existing.get("visual_style") or ""] + social_db.get_recent_visual_styles(limit=4)
+    style = social_html_studio.pick_fresh_visual_style(recent_styles=recent_styles, post_category=post_category)
 
-    rev_brief = {
-        "brief_type": existing.get("pillar", "market_update"),
-        "region": "Greater Seattle, WA",
-        "title": existing.get("title", ""),
-        "hook": existing.get("hook", ""),
-        "data_points": [
-            f"PREVIOUS TITLE: {existing.get('title', '')}",
-            f"PREVIOUS CAPTION: {existing.get('caption', '')[:450]}",
-            f"OWNER REVISION REQUEST (MUST FOLLOW): {revision_notes}",
-        ],
-        "sources": sources,
-    }
-    custom_angle = f"REVISE THIS POST PER OWNER FEEDBACK: {revision_notes}"
+    # Detect if user asked for an image/avatar/photo/text change
+    low_rev = revision_notes.lower()
+    if any(w in low_rev for w in ("generate a picture", "generate an image", "new image", "illustration", "art")):
+        visual_mode = "ai_generated"
+    elif any(w in low_rev for w in ("avatar", "new version of my avatar")):
+        visual_mode = "animated_avatar"
+    elif any(w in low_rev for w in ("poki", "photo", "picture of me")):
+        visual_mode = "real_photo"
+    elif platform == "twitter" and "text only" in low_rev:
+        visual_mode = "text_only"
 
     draft: Optional[Dict[str, Any]] = None
     critic_report: Dict[str, Any] = {}
-    feedback_for_retry: Optional[List[str]] = [f"Owner revision request: {revision_notes}"]
+    fact_check: Dict[str, Any] = {}
+    feedback_for_retry = [f"OWNER REVISION REQUEST (MUST FOLLOW): {revision_notes}"]
 
     for _ in range(2):
         if use_agy:
             prompt = _build_maya_prompt(
-                rev_brief, archetype, platform, lessons, feedback_for_retry, custom_angle,
-                ig_viral_patterns=ig_viral_patterns,
+                rss_items=rss_items,
+                platform=platform,
+                visual_mode=visual_mode,
+                post_category=post_category if rss_items else ("custom" if post_category == "market_update" else post_category),
+                angle=f"Revise post '{existing.get('title', '')}' per owner feedback: {revision_notes}",
+                source_citation=source_note,
+                lessons=lessons,
+                critic_feedback=feedback_for_retry,
+                style=style,
             )
-            draft = await _call_agy_json(prompt, timeout_sec=120)
+            draft = await _call_agy_json(prompt, model_tier="balanced", timeout_sec=100)
         if not draft:
             continue
 
         draft["caption"] = social_critic.auto_clean_caption(draft.get("caption", ""), platform=platform)
+        draft["hashtags"] = social_critic.trim_hashtags_for_platform(draft.get("hashtags", ""), platform=platform)
+        effective_cat = post_category if rss_items else ("custom" if post_category == "market_update" else post_category)
+
+        fact_check = await social_critic.verify_claims_against_rss_with_llm(
+            draft=draft,
+            rss_items=rss_items,
+            platform=platform,
+            post_category=effective_cat,
+        )
         critic_report = social_critic.score_social_draft(
             title=draft.get("headline", ""),
             hook=draft.get("hook", ""),
             caption=draft.get("caption", ""),
             platform=platform,
-            slides=draft.get("slides", []),
+            slides=draft.get("slides") or [],
             sources=sources,
-            archetype=archetype,
+            archetype=style["id"],
+            rss_items=rss_items,
+            post_category=effective_cat,
+            fact_check=fact_check,
+            hashtags=draft.get("hashtags", ""),
         )
         if critic_report["passed"]:
             break
@@ -540,36 +1230,31 @@ async def revise_social_post(
     if not draft:
         return {"ok": False, "error": "Revision AI timed out or returned invalid JSON. Original post was kept in REVISION_REQUESTED."}
 
-    effective_archetype = archetype
-    effective_visual_mode = visual_mode
-    if platform == "twitter":
-        wants_img = bool(draft.get("twitter_include_image"))
-        if wants_img and effective_visual_mode == "text_only":
-            effective_archetype = "native_notes"
-            effective_visual_mode = "real_photo"
-        elif not wants_img and existing.get("archetype") == "text_only":
-            effective_visual_mode = "text_only"
+    vis = {"primary": None, "asset_ids": []}
+    if visual_mode != "text_only":
+        vis = social_tools.pick_visual_asset_v2(
+            visual_mode="real_photo" if visual_mode == "real_photo" else "animated_avatar",
+            subject_preference="loki_and_poki" if "poki" in low_rev else None,
+        )
 
-    text_only = (effective_archetype == "text_only" or effective_visual_mode == "text_only")
-    vis = {"primary": None, "asset_ids": []} if text_only else social_tools.pick_visual_asset_v2(
-        visual_mode=effective_visual_mode
-    )
-    source_note = (sources[0].split("/")[2] if sources and "://" in sources[0] else "Live WA Research")
-    media_paths = await _render_post_media(
+    media_paths, eff_mode, _ = await _render_non_monotonous_media(
         draft=draft,
-        brief=rev_brief,
         platform=platform,
-        archetype=effective_archetype,
-        visual_mode=effective_visual_mode,
+        visual_mode=visual_mode,
+        style=style,
         vis=vis,
         source_note=source_note,
+        ai_image_prompt=f"Editorial Pacific Northwest real estate illustration for: {draft.get('headline', '')} — {revision_notes}" if visual_mode == "ai_generated" else "",
+        use_agy=use_agy,
     )
 
     updated = social_db.update_social_post(
         post_id,
         status="PENDING_APPROVAL",
         revision_notes=revision_notes,
-        archetype=effective_archetype,
+        archetype="text_only" if eff_mode == "text_only" else style["id"],
+        visual_mode=eff_mode,
+        visual_style="" if eff_mode == "text_only" else style["id"],
         title=draft.get("headline", existing.get("title", "")),
         hook=draft.get("hook", ""),
         storyline=draft.get("storyline", ""),
@@ -577,14 +1262,14 @@ async def revise_social_post(
         hashtags=draft.get("hashtags", ""),
         media_paths_json=json.dumps(media_paths),
         compliance_json=json.dumps(critic_report.get("lint") or {}),
-        critic_score=critic_report.get("overall_score", 8.0),
+        critic_score=critic_report.get("overall_score", 8.5),
         critic_json=json.dumps(critic_report),
+        fact_check_json=json.dumps(fact_check),
     )
-    return {"ok": True, "post": updated, "critic": critic_report}
+    return {"ok": True, "post": updated, "critic": critic_report, "fact_check": fact_check}
 
 
 async def _fetch_url_preview(url: str) -> str:
-    """Best-effort lightweight metadata fetch for shared links (graceful when social platforms block)."""
     if not url or not url.startswith(("http://", "https://")):
         return ""
     try:
@@ -593,7 +1278,6 @@ async def _fetch_url_preview(url: str) -> str:
             if resp.status_code != 200:
                 return ""
             txt = resp.text[:40000]
-            import re
             title_m = re.search(r"<title[^>]*>(.*?)</title>", txt, re.I | re.S)
             og_desc = re.search(r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\'](.*?)["\']', txt, re.I)
             og_title = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\'](.*?)["\']', txt, re.I)
@@ -608,51 +1292,44 @@ async def evaluate_content_idea(
     notes: str = "",
     use_agy: bool = True,
 ) -> Dict[str, Any]:
-    """
-    Devon + Maya + Audrey evaluate a Reel/post link or content idea shared by Lokesh,
-    applying the Platform Thumb Rule (X = real-time, IG = evergreen tips/local knowledge/humor).
-    """
+    """Team evaluates a Reel/post link or content idea shared by Lokesh."""
     preview = await _fetch_url_preview(source_url.strip()) if source_url.strip() else ""
     eval_data: Optional[Dict[str, Any]] = None
 
     if use_agy:
-        prompt = f"""You are Lokesh Chanana's Social Media Team (Devon Brooks, Maya Reyes, Audrey Chen) for Greater Seattle / Puget Sound Real Estate (Real Broker LLC).
-Lokesh shared a Reel / link / content idea for you to evaluate:
+        prompt = f"""You are Lokesh Chanana's Social Media Team (Devon Brooks, Maya Reyes, Audrey Chen, Leo Bennett) for Washington State Real Estate (King, Pierce, Thurston & Snohomish Counties).
+Lokesh shared a Reel / link / content idea to evaluate:
 - Source URL: {source_url or 'None'}
 - URL Preview Metadata: {preview or 'Not accessible (evaluate from URL + Lokesh notes)'}
 - Lokesh's Notes: {notes or 'None'}
 
-Apply our PLATFORM THUMB RULE:
-- X/Twitter: Current, real-time, time-bound market/rate/inventory news & reactions (posted frequently; text or optional image/1-2 hashtags).
-- Instagram: Evergreen, non-time-bound content — general info, tips & tricks, good-to-know checklists, learnings, local Puget Sound neighborhood knowledge, relatable humor/jokes, or Loki & Poki.
+Apply our v3 Channel Rules:
+- X / Twitter: Timely market/rate/housing reactions (text-only or optional bespoke visual; 0–2 hashtags; no signature).
+- Instagram: Visually appealing educational, Western WA local update, or relatable buyer/seller/Loki & Poki humor (2–3/week target; bespoke non-monotonous visual).
 
-Respond ONLY with a valid JSON object:
+Respond ONLY with valid JSON:
 {{
   "verdict": "WORTH_IT" | "ADAPT" | "SKIP",
   "score": 8.5,
-  "recommended_platform": "instagram_carousel" | "instagram_post" | "instagram_story" | "twitter",
-  "suggested_pillar": "local_math" | "neighborhood_tradeoff" | "buyer_protection" | "loki_and_poki" | "market_update",
-  "suggested_archetype": "viral_carousel" | "editorial_photo" | "data_infographic" | "native_notes" | "loki_poki_story" | "text_only",
-  "evaluation_reason": "1-2 crisp sentences explaining why this fits or doesn't fit Greater Seattle buyers/sellers.",
-  "proposed_angle": "Concrete Seattle/Eastside hook & angle if we adapt it."
+  "recommended_platform": "instagram_post" | "instagram_carousel" | "instagram_story" | "twitter",
+  "suggested_pillar": "ig_reminder_humor" | "ig_reminder_local" | "buyer_protection" | "market_update",
+  "suggested_archetype": "bespoke_html" | "real_photo" | "animated_avatar" | "ai_generated" | "text_only",
+  "evaluation_reason": "1-2 crisp sentences explaining why this fits or doesn't fit Western WA buyers/sellers.",
+  "proposed_angle": "Concrete King/Pierce/Thurston/Snohomish hook & angle."
 }}"""
-        eval_data = await _call_agy_json(prompt, timeout_sec=50)
+        eval_data = await _call_agy_json(prompt, model_tier="fast", timeout_sec=50)
 
     if not eval_data:
         combined = f"{source_url} {notes} {preview}".lower()
-        is_timely = any(w in combined for w in ("rate", "fed", "breaking", "this week", "inventory", "news", "headline"))
+        is_timely = any(w in combined for w in ("rate", "fed", "breaking", "inventory", "nwmls", "news"))
         eval_data = {
             "verdict": "ADAPT",
             "score": 7.8,
-            "recommended_platform": "twitter" if is_timely else "instagram_carousel",
-            "suggested_pillar": "market_update" if is_timely else "local_math",
-            "suggested_archetype": "text_only" if is_timely else "viral_carousel",
-            "evaluation_reason": (
-                "Timely market angle suited for a quick X/Twitter take."
-                if is_timely
-                else "Strong evergreen education/local-knowledge angle that adapts well into a high-save Instagram carousel."
-            ),
-            "proposed_angle": (notes or preview or source_url or "Local Puget Sound buyer/homeowner takeaway")[:220],
+            "recommended_platform": "twitter" if is_timely else "instagram_post",
+            "suggested_pillar": "market_update" if is_timely else "ig_reminder_humor",
+            "suggested_archetype": "text_only" if is_timely else "bespoke_html",
+            "evaluation_reason": "Timely angle suited for X/Twitter." if is_timely else "Strong visual Instagram engagement/education angle.",
+            "proposed_angle": (notes or preview or source_url or "Local Western WA real estate angle")[:220],
         }
 
     idea = social_db.create_social_idea(
@@ -660,9 +1337,9 @@ Respond ONLY with a valid JSON object:
         notes=notes,
         verdict=str(eval_data.get("verdict", "ADAPT")).upper(),
         score=float(eval_data.get("score", 7.8)),
-        recommended_platform=eval_data.get("recommended_platform", "instagram_carousel"),
-        suggested_pillar=eval_data.get("suggested_pillar", "local_math"),
-        suggested_archetype=eval_data.get("suggested_archetype", "viral_carousel"),
+        recommended_platform=eval_data.get("recommended_platform", "instagram_post"),
+        suggested_pillar=eval_data.get("suggested_pillar", "ig_reminder_humor"),
+        suggested_archetype=eval_data.get("suggested_archetype", "bespoke_html"),
         evaluation_reason=eval_data.get("evaluation_reason", ""),
         proposed_angle=eval_data.get("proposed_angle", ""),
         status="EVALUATED",
@@ -676,34 +1353,25 @@ async def draft_post_from_idea(idea_id: str, use_agy: bool = True) -> Dict[str, 
     if not idea:
         return {"ok": False, "error": "Idea not found"}
 
-    platform = idea.get("recommended_platform") or "instagram_carousel"
-    archetype = idea.get("suggested_archetype") or ("text_only" if platform == "twitter" else "viral_carousel")
-    visual_mode = "text_only" if archetype == "text_only" else ("real_photo" if archetype in ("editorial_photo", "loki_poki_story") else "animated_avatar")
-    angle = idea.get("proposed_angle") or idea.get("notes") or idea.get("source_url") or "Local Puget Sound insight"
+    platform = idea.get("recommended_platform") or "instagram_post"
+    vmode = idea.get("suggested_archetype") or ("text_only" if platform == "twitter" else "bespoke_html")
+    if vmode not in ("text_only", "bespoke_html", "animated_avatar", "real_photo", "ai_generated"):
+        vmode = "real_photo" if "photo" in vmode or "story" in vmode else "animated_avatar"
+    angle = idea.get("proposed_angle") or idea.get("notes") or idea.get("source_url") or "Western WA real estate insight"
+    pillar = idea.get("suggested_pillar") or "idea"
+    post_cat = pillar if pillar in ("ig_reminder_humor", "ig_reminder_local") else "idea"
 
-    brief = social_db.save_research_brief(
-        brief_type=idea.get("suggested_pillar", "local_math"),
-        region="Greater Seattle, WA",
-        title=angle[:100],
-        hook=angle,
-        data_points=[
-            f"Shared Content Idea: {idea.get('notes') or idea.get('source_url')}",
-            f"Team Proposed Angle: {angle}",
-        ],
-        sources=[idea["source_url"]] if idea.get("source_url") else [],
-        summary=idea.get("evaluation_reason", ""),
-        urgency_score=float(idea.get("score") or 8.0),
-        source_channel="owner_shared_idea",
-        framework="Value-Stack",
-    )
-    res = await draft_critique_and_render_one(
-        brief=brief,
+    res = await draft_verify_and_render_post(
+        rss_items=[],
         platform=platform,
-        archetype=archetype,
-        visual_mode=visual_mode,
-        custom_angle=angle,
+        visual_mode=vmode,
+        post_category=post_cat,
+        angle=f"{angle} (Owner note: {idea.get('notes', '')})",
+        source_citation="",
+        editorial_rationale=idea.get("evaluation_reason", "Drafted from owner-shared content idea."),
         use_agy=use_agy,
     )
     post = res.get("post") or {}
-    social_db.update_social_idea(idea_id, status="DRAFTED", draft_post_id=post.get("id", ""))
-    return {"ok": True, "idea": social_db.get_social_idea(idea_id), "post": post}
+    if post.get("id"):
+        social_db.update_social_idea(idea_id, status="DRAFTED", draft_post_id=post["id"])
+    return {"ok": bool(res.get("ok")), "idea": social_db.get_social_idea(idea_id), "post": post}

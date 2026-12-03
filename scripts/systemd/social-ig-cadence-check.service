@@ -1,0 +1,12 @@
+[Unit]
+Description=Social Media Team v3 — Instagram 2-3/wk Cadence Check & Sparse Reminder Engine
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=lokesh
+ExecStart=/usr/bin/curl -fsS --max-time 300 -X POST http://127.0.0.1:8094/api/manager/social/pipeline/run -H "Content-Type: application/json" -d '{"mode":"ig_cadence_check","use_agy":true}'
+TimeoutSec=330
+StandardOutput=journal
+StandardError=journal

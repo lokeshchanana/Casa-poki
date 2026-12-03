@@ -1,6 +1,7 @@
 """
-Social Studio v2 FastAPI Router (Deep Research, Critic Loop, Loki & Poki Photos, GBP Drive)
-===========================================================================================
+Social Studio v3 FastAPI Router (Vetted WA RSS Gatherer, Editorial Council,
+Hard Fact-Check Gate, Bespoke Visual Studio, Loki & Poki Album Sync & GBP Drive)
+=================================================================================
 """
 
 import os
@@ -15,13 +16,14 @@ import google_photos_picker
 import postiz_client
 import social_db
 import social_gbp_drive
+import social_html_studio
 import social_pipeline
 import social_research
 import social_tools
 import web_research
 import workspace_tools
 
-router = APIRouter(prefix="/api/manager/social", tags=["Social Studio v2"])
+router = APIRouter(prefix="/api/manager/social", tags=["Social Studio v3"])
 
 
 class ApprovePostRequest(BaseModel):
@@ -45,7 +47,7 @@ class AssetStatusRequest(BaseModel):
 
 
 class PipelineRunRequest(BaseModel):
-    mode: str = "weekly"  # 'weekly' | 'daily_radar' | 'custom'
+    mode: str = "rss_cycle"  # 'rss_cycle' | 'ig_cadence_check' | 'ig_reminder' | 'ig_reminder_humor' | 'ig_reminder_local' | 'custom'
     custom_topic: str = ""
     use_agy: bool = True
 
@@ -53,6 +55,32 @@ class PipelineRunRequest(BaseModel):
 class SharedAlbumImportRequest(BaseModel):
     album_url: str
     subject_tag: str = "loki_and_poki"
+    label: str = "Loki & Poki Album"
+
+
+class RssFeedCreateRequest(BaseModel):
+    name: str
+    url: str
+    priority: int = 2
+    feed_category: str = "real_estate_news"
+    counties: List[str] = ["WA State"]
+    max_age_hours: int = 168
+    max_items_per_poll: int = 3
+    requires_re_filter: bool = True
+
+
+class RssFeedPatchRequest(BaseModel):
+    enabled: Optional[bool] = None
+    priority: Optional[int] = None
+    max_age_hours: Optional[int] = None
+    max_items_per_poll: Optional[int] = None
+    requires_re_filter: Optional[bool] = None
+
+
+class RssItemDraftRequest(BaseModel):
+    platform: str = "twitter"
+    visual_mode: str = "text_only"
+    use_agy: bool = True
 
 
 class ContentIdeaRequest(BaseModel):
@@ -62,15 +90,16 @@ class ContentIdeaRequest(BaseModel):
 
 
 class GenerateSampleRequest(BaseModel):
-    platform: str = "instagram_carousel"
+    platform: str = "instagram_post"
     archetype: Optional[str] = None
     visual_mode: str = "animated_avatar"
     subject_preference: str = ""
-    pillar: str = "local_math"
-    kicker: str = "GREATER SEATTLE"
-    region: str = "King & Pierce County, WA"
-    title: str = "What Puget Sound Buyers Need to Check Before Making an Offer"
-    subheadline: str = "Real local math without the national clickbait"
+    mood_preference: str = ""
+    pillar: str = "custom"
+    kicker: str = "WESTERN WASHINGTON"
+    region: str = "King, Pierce, Thurston & Snohomish, WA"
+    title: str = "What Western WA Buyers Should Check Before Touring"
+    subheadline: str = "Clear local perspective without national clickbait"
     caption: str = ""
     stats: Optional[List[Dict[str, Any]]] = None
     bullet_points: Optional[List[str]] = None
@@ -87,15 +116,25 @@ async def social_overview() -> Dict[str, Any]:
     cadence = social_db.list_cadence_rules()
     analytics = social_db.get_analytics_summary()
     feedback = social_db.list_feedback_memory(limit=15)
+    rss_feeds = social_db.list_rss_feeds()
+    rss_items = social_db.list_rss_items(vetting_status="ALL", limit=45)
+    saved_albums = social_db.list_saved_albums()
     postiz_status = await postiz_client.check_status()
     ws_status = workspace_tools.get_workspace_status()
     return {
         "ok": True,
-        "version": "2.0",
+        "version": "3.0",
         "static_only_mode": True,
+        "ig_posts_last_7d": social_db.count_recent_instagram_posts(days=7),
+        "ig_weekly_target": "2–3",
+        "last_reminder_days_ago": social_db.get_last_reminder_post_age_days(),
+        "visual_styles": [{"id": s["id"], "label": s["label"]} for s in social_html_studio.VISUAL_STYLES],
         "posts": posts,
         "assets": assets,
         "briefs": briefs,
+        "rss_feeds": rss_feeds,
+        "rss_items": rss_items,
+        "saved_albums": saved_albums,
         "cadence": cadence,
         "analytics": analytics,
         "feedback_memory": feedback,
@@ -121,10 +160,87 @@ async def run_pipeline(req: PipelineRunRequest) -> Dict[str, Any]:
 
 
 @router.post("/research/run")
-async def run_research(mode: str = Query(default="weekly")) -> Dict[str, Any]:
-    if mode == "daily_radar":
-        return await social_research.run_daily_breaking_radar()
-    return await social_research.run_deep_weekly_research()
+async def run_research(mode: str = Query(default="rss_gather"), include_p3: bool = Query(default=False)) -> Dict[str, Any]:
+    return await social_research.gather_vetted_wa_rss(include_p3=(include_p3 or mode == "weekly"))
+
+
+# --- Vetted WA RSS Feed Registry & Items Endpoints ---
+
+@router.get("/rss/feeds")
+def list_rss_feeds() -> Dict[str, Any]:
+    social_db.init_social_db()
+    return {"ok": True, "feeds": social_db.list_rss_feeds()}
+
+
+@router.post("/rss/feeds")
+def add_rss_feed(req: RssFeedCreateRequest) -> Dict[str, Any]:
+    social_db.init_social_db()
+    if not req.url.strip().startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Feed URL must start with http:// or https://")
+    feed = social_db.upsert_rss_feed(
+        name=req.name,
+        url=req.url,
+        priority=req.priority,
+        feed_category=req.feed_category,
+        counties=req.counties,
+        max_age_hours=req.max_age_hours,
+        max_items_per_poll=req.max_items_per_poll,
+        requires_re_filter=req.requires_re_filter,
+    )
+    return {"ok": True, "feed": feed}
+
+
+@router.patch("/rss/feeds/{feed_id}")
+def patch_rss_feed(feed_id: str, req: RssFeedPatchRequest) -> Dict[str, Any]:
+    updates = {k: v for k, v in req.model_dump().items() if v is not None}
+    updated = social_db.update_rss_feed(feed_id, **updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="RSS feed not found")
+    return {"ok": True, "feed": updated}
+
+
+@router.delete("/rss/feeds/{feed_id}")
+def remove_rss_feed(feed_id: str) -> Dict[str, Any]:
+    ok = social_db.delete_rss_feed(feed_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="RSS feed not found")
+    return {"ok": True, "deleted": feed_id}
+
+
+@router.post("/rss/gather")
+async def gather_rss_now(include_p3: bool = Query(default=False)) -> Dict[str, Any]:
+    return await social_research.gather_vetted_wa_rss(include_p3=include_p3)
+
+
+@router.get("/rss/items")
+def list_rss_items(status: str = "ALL", limit: int = 40) -> Dict[str, Any]:
+    social_db.init_social_db()
+    return {"ok": True, "items": social_db.list_rss_items(vetting_status=status, limit=limit)}
+
+
+@router.post("/rss/items/{item_id}/draft")
+async def draft_from_rss_item(item_id: str, req: RssItemDraftRequest) -> Dict[str, Any]:
+    item = social_db.get_rss_item(item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="RSS item not found")
+    cite = social_pipeline._format_source_citation([item])
+    vmode = req.visual_mode
+    if req.platform.startswith("instagram") and vmode == "text_only":
+        vmode = "bespoke_html"
+    res = await social_pipeline.draft_verify_and_render_post(
+        rss_items=[item],
+        platform=req.platform,
+        visual_mode=vmode,
+        post_category="market_update",
+        angle=f"Owner-selected WA RSS article from {cite}",
+        source_citation=cite,
+        editorial_rationale=f"Drafted directly from vetted RSS article ({item['source_name']}).",
+        use_agy=req.use_agy,
+    )
+    if res.get("ok") and res.get("post"):
+        social_db.update_rss_item_decision(item_id, vetting_status="USED", post_id=res["post"]["id"])
+        return res
+    raise HTTPException(status_code=422, detail=res.get("reason", "Draft blocked by Audrey Fact-Check Gate"))
 
 
 @router.get("/posts")
@@ -136,9 +252,7 @@ def list_posts(status: str = "ALL") -> Dict[str, Any]:
 @router.post("/posts/generate")
 async def generate_post(req: GenerateSampleRequest) -> Dict[str, Any]:
     caption = req.caption.strip() or (
-        f"{req.title} ({req.region}). Local neighborhood data beats national headlines every time. "
-        "Save this post or DM me your city for a custom monthly payment breakdown. "
-        "Call or text (801) 860-1052.\n\n"
+        f"{req.title} ({req.region}). Local Western Washington perspective matters more than national clickbait.\n\n"
         "Lokesh Chanana (Loki) | Real Broker LLC"
     )
     return await social_tools.execute_social_tool(
@@ -148,6 +262,7 @@ async def generate_post(req: GenerateSampleRequest) -> Dict[str, Any]:
             "archetype": req.archetype,
             "visual_mode": req.visual_mode,
             "subject_preference": req.subject_preference,
+            "mood_preference": req.mood_preference,
             "pillar": req.pillar,
             "kicker": req.kicker,
             "region": req.region,
@@ -200,7 +315,7 @@ async def revise_post(post_id: str, req: RevisePostRequest) -> Dict[str, Any]:
         feedback_type="revision",
         post_id=post_id,
         reason_tag="owner_revision",
-        lesson=f"Revision requested on {updated['platform']} ({updated.get('archetype','')}): {req.revision_notes}",
+        lesson=f"Revision requested on {updated['platform']} ({updated.get('visual_style') or updated.get('archetype','')}): {req.revision_notes}",
         platform=updated["platform"],
         archetype=updated.get("archetype", ""),
     )
@@ -217,7 +332,7 @@ def reject_post(post_id: str, req: Optional[RejectPostRequest] = None) -> Dict[s
         raise HTTPException(status_code=404, detail="Post not found")
     reason_tag = req.reason_tag if req else "rejected"
     note = (req.note if req else "").strip()
-    lesson = f"Owner rejected {updated['platform']} ({updated.get('archetype','')}) titled '{updated['title'][:60]}' — reason: {reason_tag}"
+    lesson = f"Owner rejected {updated['platform']} ({updated.get('visual_style') or updated.get('archetype','')}) titled '{updated['title'][:60]}' — reason: {reason_tag}"
     if note:
         lesson += f" ({note})"
     social_db.record_feedback_memory(
@@ -296,6 +411,20 @@ async def import_google_photos_shared_album(req: SharedAlbumImportRequest) -> Di
     return await google_photos_picker.import_shared_album(
         album_url=req.album_url,
         subject_tag=req.subject_tag,
+        label=req.label,
+    )
+
+
+@router.post("/google-photos/sync-album/{album_id}")
+async def sync_saved_album(album_id: str) -> Dict[str, Any]:
+    albums = social_db.list_saved_albums()
+    target = next((a for a in albums if a["id"] == album_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Saved album not found")
+    return await google_photos_picker.import_shared_album(
+        album_url=target["album_url"],
+        subject_tag=target.get("subject_tag") or "loki_and_poki",
+        label=target.get("label") or "Loki & Poki Album",
     )
 
 

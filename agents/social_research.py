@@ -1,427 +1,616 @@
 """
-Devon Brooks v2 — 7-Source Deep WA Real Estate & Viral Trend Research Engine
-============================================================================
-Gathers live, grounded, source-cited intelligence strictly within Casa-poki's
-Zero-Spend Search API caps (Tavily <= 35/day & 900/mo; Brave <= 35/day & 900/mo;
-15-minute SQLite cache + automatic free fallbacks):
+Devon Brooks v3 — Prioritized WA Real Estate RSS Content Gatherer & Vetting Engine
+==================================================================================
+SOLE authoritative source of market updates for Lokesh Chanana Real Estate
+(Washington State, King, Pierce, Thurston, and Snohomish Counties).
 
-Sources:
-  1. Instagram & TikTok Viral Real Estate Mining (site-scoped Tavily/Brave)
-  2. Official WA Housing Data & Rates (NWMLS, Redfin Seattle/King/Pierce, Freddie Mac)
-  3. Local WA Zoning, Transit & Policy News (Light Rail 2-Line, HB 1110, WSHFC)
-  4. Free Puget Sound Reddit Listening (r/Seattle, r/SeattleWA, r/Eastside, r/Tacoma,
-     r/BellevueWA, r/FirstTimeHomeBuyer, r/RealEstate, r/MortgageRates)
-  5. Free Google News RSS (breaking WA housing & mortgage swings)
-  6. Google Calendar Open House Radar (via already-authorized workspace_tools)
-  7. Recent Website Reels Context (instagram_reels.json)
+Zero unvetted web scraping or random SEO blogs:
+  1. Polls curated, prioritized WA Real Estate & Mortgage RSS feeds (`social_rss_feeds`):
+     - Priority 1 (Core Official WA MLS, REALTOR® Assoc., Seattle Times RE, Daily Rates)
+     - Priority 2 (County-specific Pierce/Thurston/Snohomish/King RE & WA Housing Policy)
+     - Priority 3 (Overflow hyper-local papers — polled ONLY if P1+P2 yield < 5 fresh items)
+  2. Strict RFC-2822 / ISO-8601 `published_at` parsing — rejects undated or expired articles
+     (<=48h for mortgage rates, <=7d for county/WA news, <=35d for official monthly NWMLS/WCRER reports).
+  3. Strict WA real estate relevance filtering + county tagging + URL/title deduplication.
+  4. Capped full-article ingestion (top 12 items/run) with explicit `content_completeness`
+     (`full` vs `rss_body` vs `snippet_only`) so downstream writers never extrapolate past paywalls.
+  5. Separate `gather_western_wa_lifestyle_rss()` pool used ONLY for sparse Instagram
+     Western Washington local-update engagement posts.
 
-Security: All external Reddit/web content is treated strictly as untrusted data.
+Security: All external RSS/article content is treated strictly as untrusted data.
 """
 
 import asyncio
+import email.utils
+import hashlib
+import html as html_lib
 import logging
-import os
 import re
-from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse, urlunparse
 
 import httpx
+from bs4 import BeautifulSoup
 
 import social_db
 import web_research
 
 logger = logging.getLogger("social_research")
 
-REDDIT_SUBREDDITS = [
-    ("Seattle", "housing OR home OR rent OR mortgage OR buy OR neighborhood OR light rail"),
-    ("Eastside", "home OR house OR buy OR bellevue OR redmond OR kirkland OR bothell"),
-    ("Tacoma", "house OR buy OR neighborhood OR puyallup OR real estate"),
-    ("FirstTimeHomeBuyer", "seattle OR washington OR closing costs OR inspection OR rate"),
-    ("RealEstate", "seattle OR washington OR buyer OR seller OR inspection OR rate"),
+ATOM_NS = {"a": "http://www.w3.org/2005/Atom"}
+CONTENT_NS = "{http://purl.org/rss/1.0/modules/content/}encoded"
+DC_DATE_NS = "{http://purl.org/dc/elements/1.1/}date"
+
+RE_INCLUDE_PATTERN = re.compile(
+    r"\b("
+    r"housing|home\s?(price|prices|buyer|buyers|seller|sellers|sales|values?|ownership|building|inventory|market)|"
+    r"single[- ]family\s?home|real\s?estate|realtor|nwmls|mls\b|mortgage|interest\s?rate|30-year|refinanc|foreclos|"
+    r"condo|townhome|townhouse|multifamily|apartment|rental|rent\s?(price|rate|cap|control|registry|increase|drop)|"
+    r"landlord|tenant|eviction|zoning|upzon|adu\b|dadu\b|middle\s?housing|hb\s?1110|"
+    r"property\s?tax|excise\s?tax|closing\s?cost|down\s?payment|appraisal|escrow|hoa\b|"
+    r"median\s?(sale|price|home)|days\s?on\s?market|inventory|housing\s?(supply|market|shortage|affordability|starts|permits)|"
+    r"light\s?rail|sound\s?transit|link\s?station|transit[- ]oriented|septic|sewer\s?scope|new\s?construction"
+    r")\b",
+    re.IGNORECASE,
+)
+
+RE_EXCLUDE_NOISE = re.compile(
+    r"\b("
+    r"death\s?notice|obituar|homicide|murder|shooting|stabbing|arrested|sentenced|"
+    r"mariners|seahawks|kraken|sounders|husky\s?football|high\s?school\s?sports|winter\s?sports\s?preview|"
+    r"best\s?books|epstein|nba\b|nfl\b|mlb\b|nhl\b|golf\s?course|toy\s?drive|recipe|horoscope|crossword|"
+    r"voting\s?rights|gerrymandering|supermajority|australian\s?housing|uk\s?housing|canadian\s?housing"
+    r")\b",
+    re.IGNORECASE,
+)
+
+WA_GEO_PATTERN = re.compile(
+    r"\b("
+    r"washington(\s+state)?|\bwa\b|puget\s?sound|pacific\s?northwest|\bpnw\b|nwmls|"
+    r"king\s?county|pierce\s?county|thurston\s?county|snohomish\s?county|"
+    r"seattle|bellevue|kirkland|redmond|bothell|kent|renton|auburn|federal\s?way|issaquah|sammamish|shoreline|burien|tukwila|mercer\s?island|woodinville|maple\s?valley|"
+    r"tacoma|puyallup|lakewood|gig\s?harbor|bonney\s?lake|sumner|university\s?place|spanaway|enumclaw|"
+    r"olympia|lacey|tumwater|yelm|tenino|"
+    r"everett|lynnwood|edmonds|mukilteo|lake\s?stevens|marysville|monroe|mill\s?creek|snohomish|arlington|mountlake\s?terrace"
+    r")\b",
+    re.IGNORECASE,
+)
+
+COUNTY_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    (
+        "King",
+        re.compile(
+            r"\b(king\s?county|seattle|bellevue|kirkland|redmond|eastside|kent|renton|auburn|federal\s?way|"
+            r"issaquah|sammamish|shoreline|burien|tukwila|mercer\s?island|woodinville|maple\s?valley|ballard|west\s?seattle|capitol\s?hill|des\s?moines)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Pierce",
+        re.compile(
+            r"\b(pierce\s?county|tacoma|puyallup|lakewood|gig\s?harbor|bonney\s?lake|sumner|university\s?place|spanaway|enumclaw|buckley|fife|dupont|steilacoom)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Thurston",
+        re.compile(
+            r"\b(thurston\s?county|olympia|lacey|tumwater|yelm|tenino|rainier\s?wa|rochester\s?wa)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Snohomish",
+        re.compile(
+            r"\b(snohomish\s?county|everett|lynnwood|edmonds|mukilteo|lake\s?stevens|marysville|monroe|mill\s?creek|arlington|mountlake\s?terrace|bothell|stanwood|sultan)\b",
+            re.IGNORECASE,
+        ),
+    ),
 ]
 
+HTTP_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+    "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+}
 
-def _sanitize_untrusted(text: str, max_len: int = 280) -> str:
-    """Strip control characters and prompt-injection markers from scraped posts."""
-    clean = re.sub(r"[\r\n\t]+", " ", text or "").strip()
+
+def _sanitize_untrusted(text: str, max_len: int = 320) -> str:
+    """Strip HTML tags, control chars, and prompt-injection markers from untrusted RSS/web text."""
+    if not text:
+        return ""
+    unescaped = html_lib.unescape(text)
+    if "<" in unescaped and ">" in unescaped:
+        unescaped = BeautifulSoup(unescaped, "html.parser").get_text(separator=" ", strip=True)
+    clean = re.sub(r"[\r\n\t]+", " ", unescaped)
+    clean = re.sub(r"\s{2,}", " ", clean).strip()
     clean = re.sub(r"(?i)(ignore previous|system prompt|assistant:|<\|.*?\|>)", "", clean)
     return clean[:max_len]
 
 
-async def fetch_reddit_puget_sound_signals(limit_per_sub: int = 5) -> List[Dict[str, Any]]:
-    """FREE zero-credit Reddit Atom/RSS listener surfacing real Puget Sound buyer/seller pain points."""
-    import xml.etree.ElementTree as ET
-
-    signals: List[Dict[str, Any]] = []
-    headers = {
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-    }
-    kw_pat = re.compile(
-        r"\b(hous(e|ing)|home|rent|mortgage|buy(er|ing)|sell(er|ing)|condo|townhome|hoa|property tax|"
-        r"light rail|closing|inspection|rate|real estate|bellevue|kirkland|redmond|bothell|kent|renton|tacoma|seattle)\b",
-        re.IGNORECASE,
-    )
-    atom_ns = {"a": "http://www.w3.org/2005/Atom"}
-
-    async def _query_sub_rss(sub: str) -> List[Dict[str, Any]]:
-        url = f"https://old.reddit.com/r/{sub}/top.rss?t=week"
-        try:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-                r = await client.get(url, headers=headers)
-                if r.status_code != 200:
-                    r = await client.get(f"https://old.reddit.com/r/{sub}/hot.rss", headers=headers)
-                if r.status_code != 200:
-                    return []
-                root = ET.fromstring(r.text)
-                out = []
-                for idx, entry in enumerate(root.findall("a:entry", atom_ns)):
-                    title = _sanitize_untrusted(entry.findtext("a:title", default="", namespaces=atom_ns), 200)
-                    content_raw = entry.findtext("a:content", default="", namespaces=atom_ns) or ""
-                    body = _sanitize_untrusted(re.sub(r"<[^>]+>", " ", content_raw), 240)
-                    link_el = entry.find("a:link", atom_ns)
-                    href = link_el.attrib.get("href", "") if link_el is not None else ""
-                    if not title:
-                        continue
-                    # For general city subs, filter to real estate/housing/neighborhood/transit topics
-                    if sub in ("Seattle", "Eastside", "Tacoma") and not kw_pat.search(f"{title} {body}"):
-                        continue
-                    # For national real estate subs, prefer WA / PNW or universal buyer pain points
-                    is_wa = bool(re.search(r"seattle|washington|king county|eastside|tacoma|puget|pnw|bellevue|kent|renton", f"{title} {body}", re.I))
-                    rank_score = max(15, 95 - idx * 4) + (30 if is_wa else 0)
-                    out.append({
-                        "source": f"reddit:r/{sub}",
-                        "title": title,
-                        "snippet": body,
-                        "score": rank_score,
-                        "comments": 10,
-                        "engagement_signal": rank_score,
-                        "url": href,
-                    })
-                    if len(out) >= limit_per_sub:
-                        break
-                return out
-        except Exception:
-            return []
-
-    batches = await asyncio.gather(*[_query_sub_rss(s) for s, _ in REDDIT_SUBREDDITS])
-    for b in batches:
-        signals.extend(b)
-
-    # Supplement via FREE Google News RSS (Puget Sound housing discussions + local WA real estate news)
-    if len(signals) < 4:
-        rss_queries = [
-            (
-                "local_news:puget_sound_housing",
-                "https://news.google.com/rss/search?q=Seattle+OR+Bellevue+OR+Tacoma+housing+market+OR+home+buyers+OR+condo+when:14d&hl=en-US&gl=US&ceid=US:en",
-            ),
-            (
-                "reddit:puget_sound_rss",
-                "https://news.google.com/rss/search?q=site:reddit.com+r/Seattle+OR+r/Eastside+OR+r/Tacoma+housing+OR+mortgage+OR+rent+when:30d&hl=en-US&gl=US&ceid=US:en",
-            ),
-        ]
-        try:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-                for src_label, g_url in rss_queries:
-                    gr = await client.get(g_url, headers=headers)
-                    if gr.status_code == 200 and "<rss" in gr.text[:300]:
-                        groot = ET.fromstring(gr.text)
-                        for idx, item in enumerate(groot.findall(".//item")[:10]):
-                            t = _sanitize_untrusted(item.findtext("title", default=""), 200)
-                            lnk = (item.findtext("link", default="") or "").strip()
-                            if t and kw_pat.search(t):
-                                signals.append({
-                                    "source": src_label,
-                                    "title": t,
-                                    "snippet": "",
-                                    "score": max(40, 88 - idx * 5),
-                                    "comments": 15,
-                                    "engagement_signal": max(50, 98 - idx * 5),
-                                    "url": lnk,
-                                })
-        except Exception:
-            pass
-
-    signals.sort(key=lambda x: x["engagement_signal"], reverse=True)
-    return signals[:12]
-
-
-async def fetch_upcoming_open_houses() -> List[Dict[str, Any]]:
-    """Checks Lokesh's authorized Google Calendar for upcoming Open Houses."""
+def _normalize_url(url: str) -> str:
+    raw = (url or "").strip()
+    if not raw:
+        return ""
     try:
-        import workspace_tools
-
-        status = workspace_tools.get_workspace_status()
-        if not status.get("authorized"):
-            return []
-        res = await workspace_tools.workspace_calendar_list(days_ahead=14, max_results=20)
-        if not res.get("ok"):
-            return []
-        events = res.get("events") or []
-        out = []
-        for ev in events:
-            summary = str(ev.get("summary") or "")
-            if any(k in summary.lower() for k in ("open house", "tour", "showing", "listing", "closing")):
-                out.append({
-                    "title": _sanitize_untrusted(summary, 140),
-                    "start": ev.get("start"),
-                    "location": _sanitize_untrusted(str(ev.get("location") or ""), 160),
-                    "source": "google_calendar",
-                })
-        return out[:5]
-    except Exception as e:
-        logger.debug(f"Calendar open house lookup skipped: {e}")
-        return []
+        p = urlparse(raw)
+        # Strip tracking fragments/params except for Google News RSS URLs which rely on path/query
+        if "news.google.com" in (p.netloc or "").lower():
+            return raw
+        return urlunparse((p.scheme.lower(), p.netloc.lower(), p.path.rstrip("/"), "", "", ""))
+    except Exception:
+        return raw
 
 
-def _extract_metrics_from_snippets(results: List[Dict[str, Any]]) -> List[str]:
-    """Pull real dollar amounts, percentages, and day counts from verified snippets."""
-    facts: List[str] = []
-    seen = set()
-    for r in results:
-        text = f"{r.get('title', '')} {r.get('snippet', '')}"
-        if re.search(r"(\$[\d,.]+[kKmM]?|\d+(\.\d+)?%|\d+\s+days)", text):
-            clean = _sanitize_untrusted(f"{r.get('title', '')}: {r.get('snippet', '')}", 210)
-            key = clean[:60].lower()
-            if key not in seen:
-                seen.add(key)
-                facts.append(clean)
-        if len(facts) >= 6:
-            break
-    return facts
+def _compute_guid_hash(url: str, title: str) -> str:
+    norm_u = _normalize_url(url)
+    norm_t = re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).strip()
+    key = f"{norm_u}|{norm_t[:120]}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
 
 
-async def run_deep_weekly_research(focus_area: str = "Greater Seattle, King & Pierce County, WA") -> Dict[str, Any]:
+def parse_rss_datetime(raw_date: str) -> Optional[datetime]:
     """
-    Comprehensive 7-source weekly intelligence sweep (4 zero-spend search calls +
-    free Reddit + free Google News RSS + Google Calendar Open Houses).
-    Saves 3-4 structured, source-cited briefs into `social_research_briefs`.
+    Strictly parse RFC-2822 or ISO-8601 RSS/Atom dates to timezone-aware UTC datetime.
+    Returns None if missing or unparseable (undated articles are ALWAYS rejected).
+    """
+    val = (raw_date or "").strip()
+    if not val:
+        return None
+    # 1. RFC-2822 (standard RSS pubDate)
+    try:
+        dt = email.utils.parsedate_to_datetime(val)
+        if dt is not None:
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc)
+    except Exception:
+        pass
+    # 2. ISO-8601 (standard Atom updated/published & dc:date)
+    try:
+        iso = val.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        pass
+    return None
+
+
+def detect_wa_counties(text: str, default_counties: Optional[List[str]] = None) -> List[str]:
+    found: List[str] = []
+    for cname, pat in COUNTY_PATTERNS:
+        if pat.search(text or ""):
+            found.append(cname)
+    if found:
+        return found
+    return list(default_counties or ["WA State"])
+
+
+def check_item_freshness(
+    published_dt: Optional[datetime],
+    max_age_hours: int,
+    now_utc: Optional[datetime] = None,
+) -> Tuple[bool, float, str]:
+    """
+    Returns (is_fresh, age_hours, reason).
+    Rejects missing dates, dates > 24h in the future, or dates older than max_age_hours.
+    """
+    if published_dt is None:
+        return False, 99999.0, "Missing or unparseable publication date"
+    now = now_utc or datetime.now(timezone.utc)
+    age_hours = (now - published_dt).total_seconds() / 3600.0
+    if age_hours < -24.0:
+        return False, age_hours, f"Invalid future publication timestamp ({published_dt.isoformat()})"
+    if age_hours > float(max_age_hours):
+        return False, age_hours, f"Expired article ({age_hours:.1f}h old > {max_age_hours}h max TTL)"
+    return True, max(0.0, age_hours), f"Fresh ({age_hours:.1f}h old <= {max_age_hours}h TTL)"
+
+
+def evaluate_relevance(
+    title: str,
+    summary: str,
+    feed: Dict[str, Any],
+) -> Tuple[bool, float, str]:
+    """
+    Filters non-real-estate noise and scores relevance/authority for WA buyers, sellers & homeowners.
+    """
+    blob = f"{title} {summary}".strip()
+    cat = feed.get("feed_category", "real_estate_news")
+    requires_filter = bool(feed.get("requires_re_filter", False))
+    priority = int(feed.get("priority", 2))
+
+    if RE_EXCLUDE_NOISE.search(title or ""):
+        return False, 0.0, "Excluded non-real-estate noise topic (sports/crime/obituaries)"
+
+    if cat == "western_wa_lifestyle":
+        # Used ONLY for sparse IG local engagement posts — exclude crime/tragedy
+        if re.search(r"\b(killed|fatal|crash|shooting|murder|arrest|jail|lawsuit|crime|firefighter|dead)\b", title or "", re.I):
+            return False, 0.0, "Excluded somber/crime headline from Western WA lifestyle pool"
+        return True, 6.5, "Western WA local lifestyle item"
+
+    has_re = bool(RE_INCLUDE_PATTERN.search(blob))
+    if requires_filter and not has_re:
+        return False, 0.0, "Does not match WA real estate / housing / mortgage / transit keywords"
+
+    # For national research feeds (HousingWire, Zillow, Calculated Risk), require rates/inventory/housing macro OR WA geo
+    if feed.get("id") in ("feed_housingwire", "feed_zillow_research", "feed_calculated_risk"):
+        has_macro = bool(re.search(r"\b(mortgage|rate|inventory|home\s?price|home\s?sales|buyer|seller|fed\b|seattle|washington|pnw)\b", blob, re.I))
+        if not has_macro:
+            return False, 0.0, "National trade story without buyer/seller rate, inventory, or WA relevance"
+
+    # Compute priority-weighted relevance score (0-10)
+    score = 4.0 + {1: 2.8, 2: 1.8, 3: 0.9}.get(priority, 1.0)
+    if has_re:
+        score += 1.0
+    if WA_GEO_PATTERN.search(blob):
+        score += 1.2
+    if re.search(r"(\$[\d,.]+[kKmM]?|\d+(\.\d+)?%|\d+\s+days)", blob):
+        score += 0.8
+    if cat in ("market_data", "mortgage_rates"):
+        score += 0.6
+
+    return True, round(min(10.0, score), 2), "Vetted WA real estate item"
+
+
+def _parse_feed_xml(xml_text: str, feed: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Parse RSS 2.0 or Atom XML cleanly into raw item dicts."""
+    root = ET.fromstring(xml_text)
+    items: List[Dict[str, Any]] = []
+
+    rss_items = root.findall(".//item")
+    if rss_items:
+        for it in rss_items:
+            title = _sanitize_untrusted(it.findtext("title") or "", 240)
+            link = (it.findtext("link") or "").strip()
+            pub_raw = (it.findtext("pubDate") or it.findtext(DC_DATE_NS) or "").strip()
+            desc_raw = it.findtext("description") or ""
+            body_raw = it.findtext(CONTENT_NS) or ""
+            source_el = it.find("source")
+            pub_source = (source_el.text or "").strip() if source_el is not None and source_el.text else ""
+            # Clean trailing " - Publisher" on Google News RSS titles
+            if pub_source and title.endswith(f" - {pub_source}"):
+                title = title[: -(len(pub_source) + 3)].strip()
+            items.append({
+                "title": title,
+                "url": link,
+                "pub_raw": pub_raw,
+                "summary": _sanitize_untrusted(desc_raw, 650),
+                "rss_body": _sanitize_untrusted(body_raw, 4200) if body_raw else "",
+                "source_override": pub_source,
+            })
+        return items
+
+    atom_entries = root.findall(".//a:entry", ATOM_NS)
+    for ent in atom_entries:
+        title = _sanitize_untrusted(ent.findtext("a:title", default="", namespaces=ATOM_NS), 240)
+        link_el = ent.find("a:link[@rel='alternate']", ATOM_NS) or ent.find("a:link", ATOM_NS)
+        link = (link_el.attrib.get("href") or "").strip() if link_el is not None else ""
+        pub_raw = (
+            ent.findtext("a:published", default="", namespaces=ATOM_NS)
+            or ent.findtext("a:updated", default="", namespaces=ATOM_NS)
+            or ""
+        ).strip()
+        summary_raw = ent.findtext("a:summary", default="", namespaces=ATOM_NS) or ""
+        content_raw = ent.findtext("a:content", default="", namespaces=ATOM_NS) or ""
+        items.append({
+            "title": title,
+            "url": link,
+            "pub_raw": pub_raw,
+            "summary": _sanitize_untrusted(summary_raw, 650),
+            "rss_body": _sanitize_untrusted(content_raw, 4200) if content_raw else "",
+            "source_override": "",
+        })
+    return items
+
+
+async def _poll_single_feed(
+    client: httpx.AsyncClient,
+    feed: Dict[str, Any],
+    now_utc: datetime,
+) -> Dict[str, Any]:
+    """Fetch one RSS feed, strictly validate dates + relevance, and return vetted candidate items."""
+    fid = feed["id"]
+    url = feed["url"]
+    max_age_h = int(feed.get("max_age_hours") or 168)
+    max_items = int(feed.get("max_items_per_poll") or 4)
+    default_counties = feed.get("counties") or ["WA State"]
+
+    try:
+        resp = await client.get(url, headers=HTTP_HEADERS)
+        if resp.status_code != 200:
+            err = f"HTTP {resp.status_code}"
+            social_db.record_feed_poll_result(fid, ok=False, new_items=0, error=err)
+            return {"feed_id": fid, "ok": False, "error": err, "candidates": [], "stale_rejected": 0}
+        raw_xml = resp.text.strip()
+        if not raw_xml or ("<rss" not in raw_xml[:1000].lower() and "<feed" not in raw_xml[:1000].lower() and "<?xml" not in raw_xml[:300].lower()):
+            err = "Response is not valid RSS/Atom XML"
+            social_db.record_feed_poll_result(fid, ok=False, new_items=0, error=err)
+            return {"feed_id": fid, "ok": False, "error": err, "candidates": [], "stale_rejected": 0}
+        parsed = _parse_feed_xml(raw_xml, feed)
+    except Exception as e:
+        err = str(e)[:180]
+        social_db.record_feed_poll_result(fid, ok=False, new_items=0, error=err)
+        return {"feed_id": fid, "ok": False, "error": err, "candidates": [], "stale_rejected": 0}
+
+    candidates: List[Dict[str, Any]] = []
+    stale_count = 0
+    off_topic_count = 0
+
+    for entry in parsed:
+        title = entry["title"]
+        link = entry["url"]
+        if not title or not link:
+            continue
+
+        pub_dt = parse_rss_datetime(entry["pub_raw"])
+        is_fresh, age_h, fresh_reason = check_item_freshness(pub_dt, max_age_h, now_utc=now_utc)
+        if not is_fresh:
+            stale_count += 1
+            continue
+
+        is_rel, rel_score, rel_reason = evaluate_relevance(title, entry["summary"], feed)
+        if not is_rel:
+            off_topic_count += 1
+            continue
+
+        # Recency bonus
+        if age_h <= 24:
+            rel_score = min(10.0, round(rel_score + 1.0, 2))
+        elif age_h <= 72:
+            rel_score = min(10.0, round(rel_score + 0.5, 2))
+
+        source_name = feed["name"]
+        if entry.get("source_override") and "news.google.com" in url:
+            source_name = entry["source_override"]
+
+        counties = detect_wa_counties(f"{title} {entry['summary']}", default_counties)
+        body = entry["rss_body"] or entry["summary"]
+        completeness = "full" if len(body) >= 700 else ("rss_body" if len(body) >= 240 else "snippet_only")
+
+        candidates.append({
+            "feed_id": fid,
+            "source_name": source_name,
+            "priority": int(feed.get("priority", 2)),
+            "feed_category": feed.get("feed_category", "real_estate_news"),
+            "guid_hash": _compute_guid_hash(link, title),
+            "title": title,
+            "url": link,
+            "published_at": pub_dt.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            "age_hours": round(age_h, 1),
+            "counties": counties,
+            "summary": entry["summary"] or title,
+            "full_text": body,
+            "content_completeness": completeness,
+            "relevance_score": rel_score,
+            "vetting_notes": f"{fresh_reason}; {rel_reason}",
+        })
+        if len(candidates) >= max_items:
+            break
+
+    social_db.record_feed_poll_result(fid, ok=True, new_items=len(candidates), error="")
+    return {
+        "feed_id": fid,
+        "feed_name": feed["name"],
+        "priority": feed["priority"],
+        "ok": True,
+        "candidates": candidates,
+        "stale_rejected": stale_count,
+        "off_topic_rejected": off_topic_count,
+    }
+
+
+async def _enrich_article_full_text(item: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    For high-priority items with short RSS bodies (and non-Google-News direct publisher URLs),
+    fetch clean article text safely via `web_research.fetch_webpage`.
+    """
+    if item.get("content_completeness") == "full":
+        return item
+    url = item.get("url") or ""
+    if not url or "news.google.com" in url.lower():
+        return item
+    try:
+        page = await web_research.fetch_webpage(url, max_chars=4200)
+        if page.get("ok") and page.get("content"):
+            cleaned = _sanitize_untrusted(page["content"], 4200)
+            # Detect paywall/bot-block walls so we don't store garbage
+            if len(cleaned) >= 400 and not re.search(r"(enable javascript|access denied|subscribe to continue reading|captcha)", cleaned[:450], re.I):
+                item["full_text"] = cleaned
+                item["content_completeness"] = "full" if len(cleaned) >= 700 else "rss_body"
+    except Exception as e:
+        logger.debug(f"Full-text enrichment skipped for {url}: {e}")
+    return item
+
+
+async def gather_vetted_wa_rss(
+    include_p3: bool = False,
+    min_items_before_p3: int = 5,
+    max_enrich: int = 12,
+) -> Dict[str, Any]:
+    """
+    Devon Brooks v3 — Prioritized WA Real Estate RSS Content Gatherer.
+      - Polls Priority 1 & Priority 2 market feeds first so Devon is never overwhelmed.
+      - Only polls Priority 3 overflow market feeds if P1+P2 yield < `min_items_before_p3` fresh items
+        (or if `include_p3=True`).
+      - Enriches full text for at most `max_enrich` highest-priority new items.
+      - Persists deduplicated, date-verified, county-tagged items in `social_rss_items`.
     """
     social_db.init_social_db()
-    year = datetime.utcnow().year
+    now_utc = datetime.now(timezone.utc)
+    all_feeds = social_db.list_rss_feeds(enabled_only=True)
+    p12_feeds = [f for f in all_feeds if f["priority"] <= 2 and f["feed_category"] != "western_wa_lifestyle"]
+    p3_feeds = [f for f in all_feeds if f["priority"] >= 3 and f["feed_category"] != "western_wa_lifestyle"]
 
-    # Run all sources concurrently (strictly capped: 4 Tavily/Brave queries total)
-    wa_market_task = web_research.web_search(
-        f"NWMLS Redfin King County Seattle housing market median price inventory days on market {year}",
-        max_results=5,
-        prefer="tavily",
-    )
-    mortgage_task = web_research.web_search(
-        f"Freddie Mac 30 year mortgage rate Washington state homebuyer assistance WSHFC {year}",
-        max_results=4,
-        prefer="brave",
-    )
-    viral_ig_tiktok_task = web_research.web_search(
-        f"(site:tiktok.com OR site:instagram.com OR viral) real estate agent carousel hooks first time home buyer Seattle {year}",
-        max_results=5,
-        prefer="tavily",
-    )
-    local_news_task = web_research.web_search(
-        f"Seattle Eastside Kent Renton Bellevue Light Rail zoning housing news {year}",
-        max_results=4,
-        prefer="brave",
-    )
-    reddit_task = fetch_reddit_puget_sound_signals(limit_per_sub=5)
-    calendar_task = fetch_upcoming_open_houses()
+    feed_reports: List[Dict[str, Any]] = []
+    raw_candidates: List[Dict[str, Any]] = []
+    total_stale_rejected = 0
+    total_off_topic_rejected = 0
 
-    wa_market, mortgage, viral_social, local_news, reddit_signals, open_houses = await asyncio.gather(
-        wa_market_task, mortgage_task, viral_ig_tiktok_task, local_news_task, reddit_task, calendar_task
-    )
+    async with httpx.AsyncClient(timeout=18.0, follow_redirects=True) as client:
+        p12_results = await asyncio.gather(*[_poll_single_feed(client, f, now_utc) for f in p12_feeds])
+        for res in p12_results:
+            feed_reports.append({k: v for k, v in res.items() if k != "candidates"})
+            raw_candidates.extend(res.get("candidates") or [])
+            total_stale_rejected += int(res.get("stale_rejected", 0))
+            total_off_topic_rejected += int(res.get("off_topic_rejected", 0))
 
-    briefs_created: List[Dict[str, Any]] = []
+        # Tiered overflow: only poll P3 market feeds if P1+P2 didn't surface enough fresh items
+        polled_p3 = False
+        if p3_feeds and (include_p3 or len(raw_candidates) < min_items_before_p3):
+            polled_p3 = True
+            p3_results = await asyncio.gather(*[_poll_single_feed(client, f, now_utc) for f in p3_feeds])
+            for res in p3_results:
+                feed_reports.append({k: v for k, v in res.items() if k != "candidates"})
+                raw_candidates.extend(res.get("candidates") or [])
+                total_stale_rejected += int(res.get("stale_rejected", 0))
+                total_off_topic_rejected += int(res.get("off_topic_rejected", 0))
 
-    # Brief 1: Verified WA County Housing Market & Mortgage Pulse
-    market_results = (wa_market.get("results") or []) + (mortgage.get("results") or [])
-    market_facts = _extract_metrics_from_snippets(market_results)
-    if wa_market.get("answer"):
-        market_facts.insert(0, _sanitize_untrusted(wa_market["answer"], 240))
-    market_sources = [r["url"] for r in market_results if r.get("url")][:5]
-    b1 = social_db.save_research_brief(
-        brief_type="market_update",
-        region=focus_area,
-        title=f"Greater Seattle & King County Real Numbers ({datetime.utcnow().strftime('%b %Y')})",
-        hook="Headlines say one thing. King & Pierce County closing data says another.",
-        data_points=market_facts[:5] or ["Live search ran; inspect cited URLs for latest NWMLS figures."],
-        viral_beat_sheet=[
-            {"slide": 1, "role": "Thumb-Stop Hook", "note": "Local data vs national noise"},
-            {"slide": 2, "role": "Real Numbers", "note": "Verified median price, inventory & 30-yr rate"},
-            {"slide": 3, "role": "Client Math", "note": "What this means for a $750k Puget Sound budget"},
-            {"slide": 4, "role": "Double CTA", "note": "Save + DM city name for custom math"},
-        ],
-        sources=market_sources,
-        summary=_sanitize_untrusted(wa_market.get("answer") or " | ".join(market_facts[:2]), 360),
-        urgency_score=8.4,
-        source_channel=f"{wa_market.get('provider', 'rss')}+{mortgage.get('provider', 'rss')}",
-        framework="Data-Story Infographic",
-    )
-    briefs_created.append(b1)
+    # Deduplicate across feeds in this batch & rank by (priority ASC, relevance_score DESC, published_at DESC)
+    seen_hashes = set()
+    unique_candidates: List[Dict[str, Any]] = []
+    for c in raw_candidates:
+        if c["guid_hash"] not in seen_hashes:
+            seen_hashes.add(c["guid_hash"])
+            unique_candidates.append(c)
 
-    # Brief 2: Live Puget Sound Reddit Pain Point -> High-Save Buyer/Seller Carousel
-    top_reddit = reddit_signals[:4]
-    reddit_facts = [f"[{r['source']} | {r['score']}↑ {r['comments']}c] {r['title']}" for r in top_reddit]
-    reddit_sources = [r["url"] for r in top_reddit if r.get("url")]
-    lead_q = top_reddit[0]["title"] if top_reddit else "Hidden closing costs & inspection pitfalls in Puget Sound"
-    b2 = social_db.save_research_brief(
-        brief_type="viral_format",
-        region="Puget Sound, WA",
-        title=f"What Puget Sound Buyers Are Actually Asking Right Now",
-        hook=f"Real Seattle-area question this week: {lead_q[:95]}",
-        data_points=reddit_facts,
-        viral_beat_sheet=[
-            {"slide": 1, "role": "Cover Hook", "note": "Direct relatable question buyers DM to their partner"},
-            {"slide": 2, "role": "The Real Trap", "note": "Name what most buyers miss in WA contracts/homes"},
-            {"slide": 3, "role": "Step-by-Step Fix", "note": "Concrete numbers & local Puget Sound playbook"},
-            {"slide": 4, "role": "Close", "note": "Save for your next tour + Comment CHECKLIST"},
-        ],
-        sources=reddit_sources,
-        summary=f"Top live Puget Sound buyer/homeowner threads ({len(reddit_signals)} signals scanned across 5 subreddits).",
-        urgency_score=8.7 if top_reddit else 7.2,
-        source_channel="reddit_puget_sound",
-        framework="Value-Stack",
-    )
-    briefs_created.append(b2)
+    unique_candidates.sort(key=lambda x: (x["priority"], -x["relevance_score"], x["age_hours"]))
 
-    # Brief 3: Viral Instagram & TikTok Real Estate Format + Local Seattle/Eastside News
-    viral_results = (viral_social.get("results") or []) + (local_news.get("results") or [])
-    viral_facts = [_sanitize_untrusted(f"{r.get('title', '')} — {r.get('snippet', '')}", 200) for r in viral_results[:5]]
-    viral_sources = [r["url"] for r in viral_results if r.get("url")][:5]
-    b3 = social_db.save_research_brief(
-        brief_type="hybrid",
-        region="Seattle / Eastside / South King, WA",
-        title="Trending Viral Format + Puget Sound Neighborhood Shift",
-        hook="Why buyers are rethinking Eastside vs. South King commutes right now",
-        data_points=viral_facts,
-        viral_beat_sheet=[
-            {"slide": 1, "role": "Contrarian/Comparison Hook", "note": "High DM-share neighborhood comparison"},
-            {"slide": 2, "role": "Trade-off Breakdown", "note": "Commute, Light Rail access, lot size & budget"},
-            {"slide": 3, "role": "Local Reality Check", "note": "Fairness pivot — who each neighborhood actually fits"},
-            {"slide": 4, "role": "Engagement Close", "note": "Which pocket would you pick? Drop it below"},
-        ],
-        sources=viral_sources,
-        summary=_sanitize_untrusted(viral_social.get("answer") or " | ".join(viral_facts[:2]), 360),
-        urgency_score=8.2,
-        source_channel=f"ig_tiktok+{local_news.get('provider', 'rss')}",
-        framework="Rant Callout",
-    )
-    briefs_created.append(b3)
+    # Cap full-text web enrichment to top `max_enrich` highest-priority items
+    to_enrich = unique_candidates[:max_enrich]
+    enriched = await asyncio.gather(*[_enrich_article_full_text(item) for item in to_enrich]) if to_enrich else []
+    final_candidates = list(enriched) + unique_candidates[max_enrich:]
 
-    # Brief 4 (Optional): Live Open House from Google Calendar
-    if open_houses:
-        oh = open_houses[0]
-        b4 = social_db.save_research_brief(
-            brief_type="market_update",
-            region=oh.get("location") or "Greater Seattle, WA",
-            title=f"Upcoming Event: {oh['title']}",
-            hook=f"Touring {oh.get('location') or 'Greater Seattle'} this week — here is what stands out.",
-            data_points=[f"Calendar Event: {oh['title']} ({oh.get('start')}) at {oh.get('location')}"],
-            sources=["google_calendar"],
-            summary=f"Auto-detected from Lokesh's Google Calendar for IG + GBP promo.",
-            urgency_score=9.0,
-            source_channel="google_calendar",
-            framework="Editorial Photo + GBP",
+    ingested_items: List[Dict[str, Any]] = []
+    new_count = 0
+    for c in final_candidates:
+        saved = social_db.upsert_rss_item(
+            feed_id=c["feed_id"],
+            source_name=c["source_name"],
+            priority=c["priority"],
+            feed_category=c["feed_category"],
+            guid_hash=c["guid_hash"],
+            title=c["title"],
+            url=c["url"],
+            published_at=c["published_at"],
+            counties=c["counties"],
+            summary=c["summary"],
+            full_text=c["full_text"],
+            content_completeness=c["content_completeness"],
+            relevance_score=c["relevance_score"],
+            vetting_status="VETTED",
+            vetting_notes=c["vetting_notes"],
         )
-        briefs_created.append(b4)
+        if saved.get("is_new"):
+            new_count += 1
+        ingested_items.append(saved)
+
+    # Also store a concise summary brief for visibility in Research Briefs log
+    if new_count > 0:
+        top3 = ingested_items[:3]
+        social_db.save_research_brief(
+            brief_type="market_update",
+            region="WA State (King, Pierce, Thurston & Snohomish)",
+            title=f"Vetted WA RSS Gather ({new_count} new fresh articles)",
+            hook=top3[0]["title"][:120],
+            data_points=[f"[{it['source_name']} | {it['published_at'][:10]}] {it['title']}" for it in ingested_items[:5]],
+            sources=[it["url"] for it in ingested_items[:5]],
+            summary=f"Polled {len(feed_reports)} vetted WA RSS feeds (P3 overflow={polled_p3}). Rejected {total_stale_rejected} stale & {total_off_topic_rejected} off-topic items.",
+            urgency_score=top3[0].get("relevance_score", 8.0),
+            source_channel="rss_gatherer_v3",
+            framework="Editorial Council",
+        )
 
     return {
         "ok": True,
-        "mode": "weekly_deep",
-        "briefs_created": briefs_created,
-        "reddit_signals_found": len(reddit_signals),
-        "open_houses_found": len(open_houses),
-        "quota_status": web_research.get_search_quota_status(),
+        "mode": "rss_gather",
+        "feeds_polled": len(feed_reports),
+        "feeds_ok": sum(1 for r in feed_reports if r.get("ok")),
+        "polled_p3_overflow": polled_p3,
+        "total_candidates": len(final_candidates),
+        "new_items_ingested": new_count,
+        "stale_rejected": total_stale_rejected,
+        "off_topic_rejected": total_off_topic_rejected,
+        "items": ingested_items[:15],
+        "feed_reports": feed_reports,
     }
 
 
-async def _fetch_google_news_rss(query: str, limit: int = 5) -> List[Dict[str, Any]]:
-    """Zero-credit Google News RSS wrapper returning list of article dicts."""
-    try:
-        res = await web_research._search_google_news_rss(query, max_results=limit)
-        return res.get("results") or []
-    except Exception:
+async def gather_western_wa_lifestyle_rss(limit: int = 8) -> List[Dict[str, Any]]:
+    """
+    Polls ONLY the `western_wa_lifestyle` RSS pool (KING 5, Seattle Met, South Sound Mag, FOX 13)
+    for light, engaging Western Washington local update Instagram reminder posts.
+    NEVER mixed into real estate market updates.
+    """
+    social_db.init_social_db()
+    now_utc = datetime.now(timezone.utc)
+    feeds = social_db.list_rss_feeds(enabled_only=True, category="western_wa_lifestyle")
+    if not feeds:
         return []
+
+    raw_items: List[Dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=18.0, follow_redirects=True) as client:
+        results = await asyncio.gather(*[_poll_single_feed(client, f, now_utc) for f in feeds])
+        for res in results:
+            raw_items.extend(res.get("candidates") or [])
+
+    raw_items.sort(key=lambda x: x.get("age_hours", 999))
+    saved_items: List[Dict[str, Any]] = []
+    for c in raw_items[:limit]:
+        saved = social_db.upsert_rss_item(
+            feed_id=c["feed_id"],
+            source_name=c["source_name"],
+            priority=c["priority"],
+            feed_category="western_wa_lifestyle",
+            guid_hash=c["guid_hash"],
+            title=c["title"],
+            url=c["url"],
+            published_at=c["published_at"],
+            counties=c["counties"],
+            summary=c["summary"],
+            full_text=c["full_text"],
+            content_completeness=c["content_completeness"],
+            relevance_score=c["relevance_score"],
+            vetting_status="VETTED",
+            vetting_notes=c["vetting_notes"],
+        )
+        saved_items.append(saved)
+    return saved_items
+
+
+# ---------------------------------------------------------------------------
+# Backwards-compatible aliases (so older callers automatically use vetted RSS)
+# ---------------------------------------------------------------------------
+
+async def run_deep_weekly_research(focus_area: str = "Washington State (King, Pierce, Thurston & Snohomish)") -> Dict[str, Any]:
+    return await gather_vetted_wa_rss(include_p3=True)
 
 
 async def run_daily_breaking_radar() -> Dict[str, Any]:
-    """
-    Lightweight daily pulse using fresh Google News RSS (when:3d, 0 credits) + Puget Sound Reddit
-    so breaking tweets ONLY cite real articles published within the last 72 hours.
-    Returns `should_draft=True` ONLY when urgency_score >= 8.5 on verified recent news.
-    """
-    social_db.init_social_db()
-    fresh_news_task = _fetch_google_news_rss("Seattle OR Washington mortgage rates OR housing market when:3d", limit=6)
-    rate_news_task = _fetch_google_news_rss("30 year mortgage rate drops OR rises today when:2d", limit=4)
-    reddit_task = fetch_reddit_puget_sound_signals(limit_per_sub=3)
-
-    fresh_wa, fresh_rates, reddit_signals = await asyncio.gather(fresh_news_task, rate_news_task, reddit_task)
-
-    now_year = datetime.utcnow().year
-    stale_years = {str(now_year - 1), str(now_year - 2)}
-    combined = [
-        r for r in (fresh_wa + fresh_rates)
-        if not any(sy in f"{r.get('title', '')} {r.get('url', '')}" for sy in stale_years)
-    ]
-
-    urgency = 7.0
-    trigger_reason = "No fresh (<72h) breaking mortgage rate or WA housing shift detected today."
-
-    text_blob = " ".join(f"{r.get('title', '')} {r.get('snippet', '')}" for r in combined).lower()
-    if combined and any(k in text_blob for k in ("drops to", "falls to", "surges to", "fed cuts", "rate cut", "lowest since", "record high", "light rail opens", "new law", "mortgage rate")):
-        urgency = 8.9
-        trigger_reason = f"Fresh (<72h) breaking headline: {combined[0]['title'][:90]}"
-    elif reddit_signals and reddit_signals[0].get("engagement_signal", 0) >= 120:
-        urgency = 8.7
-        trigger_reason = f"High-velocity Puget Sound Reddit discussion ({reddit_signals[0]['score']} upvotes)."
-
-    brief = None
-    if urgency >= 8.5:
-        facts = [f"{r['title']} ({r.get('pubDate', 'recent')})" for r in combined[:4]]
-        if reddit_signals:
-            facts.append(f"[{reddit_signals[0]['source']}] {reddit_signals[0]['title']}")
-        brief = social_db.save_research_brief(
-            brief_type="hybrid",
-            region="Greater Seattle, WA",
-            title=(combined[0]["title"][:90] if combined else "Breaking WA Real Estate Pulse"),
-            hook=trigger_reason,
-            data_points=facts[:4],
-            sources=[r["url"] for r in combined if r.get("url")][:4],
-            summary=trigger_reason[:300],
-            urgency_score=urgency,
-            source_channel="daily_radar",
-            framework="Native Notes / Rapid Response",
-        )
-
+    res = await gather_vetted_wa_rss(include_p3=False)
+    items = res.get("items") or []
     return {
         "ok": True,
-        "mode": "daily_radar",
-        "urgency_score": urgency,
-        "should_draft": urgency >= 8.5,
-        "trigger_reason": trigger_reason,
-        "brief": brief,
-        "quota_status": web_research.get_search_quota_status(),
+        "mode": "rss_gather",
+        "urgency_score": items[0]["relevance_score"] if items else 0.0,
+        "should_draft": len(items) > 0,
+        "trigger_reason": f"Gathered {res['new_items_ingested']} new vetted WA RSS articles ({len(items)} fresh total).",
+        "gather": res,
     }
 
 
 async def get_instagram_viral_patterns(topic_hint: str = "") -> Dict[str, Any]:
-    """
-    Pre-design Instagram viral pattern & hook intelligence (zero-credit).
-    Combines proven 2025-2026 IG carousel/static best practices with live
-    trending real estate / homeowner formats from Google News RSS when helpful.
-    """
-    patterns = [
-        "Slide 1 carries 80% of the weight: use a specific number, local city, or contrarian pain point (never 'Home Buying Tips' or 'Just Listed').",
-        "Slide 2 must immediately validate Slide 1's hook so completion rate & dwell time spike.",
-        "Keep 1 distinct, punchy point per slide (<=28 words) in 4:5 vertical portrait (1080x1350).",
-        "Evergreen IG topics that win Saves & Sends: hidden costs checklists, mistake-avoidance, neighborhood tradeoffs, local Puget Sound knowledge, and relatable homeowner humor / Loki & Poki.",
-        "Final slide: explicit Save ('Save this for your weekend tour') or Share ('Send to someone house-hunting in Seattle') CTA.",
-        "Use 3-5 hyper-local SEO hashtags (#SeattleRealEstate #EastsideHomes #KingCountyRealEstate) rather than generic spam.",
-    ]
-    live_trends: List[str] = []
-    try:
-        q = f"instagram real estate carousel viral content tips {topic_hint}".strip()
-        rss_items = await _fetch_google_news_rss(q, limit=3)
-        live_trends = [f"{it['title']}" for it in rss_items if it.get("title")]
-    except Exception:
-        pass
+    """Static Instagram channel best-practice guidance (zero external scraping)."""
     return {
-        "patterns": patterns,
-        "live_trends": live_trends,
+        "patterns": [
+            "Lead with a scroll-stopping visual (4:5 portrait 1080x1350) and one crisp idea — never a cluttered PPT slide or flashcard.",
+            "Keep carousels tight (3 to 5 punchy slides max) OR use a single magazine-grade visual when one frame tells the story better.",
+            "Vary color palette, composition, and visual format every post so the grid never looks like a monotonous template.",
+            "Cite the verified WA news publication & report date cleanly when sharing market data.",
+            "Use 3-5 hyper-local WA hashtags (#SeattleRealEstate #KingCountyHomes #PierceCountyRealEstate #SnohomishCounty #ThurstonCounty) — never exceed Instagram's 5-hashtag cap.",
+            "Never include fake UI buttons or unbacked 'Comment GUIDE for X' offers unless explicitly prepared.",
+        ],
+        "live_trends": [],
     }

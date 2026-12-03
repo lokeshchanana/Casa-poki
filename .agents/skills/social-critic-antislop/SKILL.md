@@ -1,28 +1,24 @@
 ---
 name: social-critic-antislop
 description: >-
-  Adversarial Editor, Deterministic Anti-Slop Linter, WA Real Estate Compliance Gate,
-  and Episodic Feedback Memory rubric for Audrey Chen (Critic Agent) reviewing every
-  social media draft before it reaches Lokesh's Approval Queue.
+  Hard Fact-Verification Gate, RSS Freshness & Source-Citation Validator,
+  Deterministic Anti-Slop Linter, Channel Best-Practice Gate, and Episodic
+  Feedback Memory rubric for Audrey Chen (auditor).
 ---
 
-# Social Critic & Anti-Slop Skill (Audrey Chen)
+# Audrey Chen v3 — Hard Fact-Verification & Channel Critic
 
-No social post enters `PENDING_APPROVAL` without passing BOTH deterministic linting and the 4-axis adversarial critique (score >= 8.0/10, max 2 auto-revision loops with Maya Reyes).
+No social post enters `PENDING_APPROVAL` without passing ALL four gates:
 
-## 1. Deterministic Code Linter (Automatic Reject)
-- **Banned Placeholder Numbers:** Reject unverified placeholders (`350+`, `$685K` without cited source, `TBD`, `[City]`, `[Insert]`).
-- **Banned AI-Slop Tells:** Em dashes (`—`), *"It's not X, it's Y"*, *"No X, no Y, no Z"*, *"delve"*, *"tapestry"*, *"game-changer"*, *"in today's fast-paced"*, *"unlock the power of"*, *"let that sink in"*, *"Agree?"*, emoji-bullet spam (`🚀 ✅ 💡` leading every line).
-- **Slide Density Cap:** Any carousel interior slide > 32 words fails readability.
-- **Compliance Check:** Caption must include `Real Broker LLC` (WA RCW 18.85), Fair Housing clean (zero demographic steering), and listing credit if highlighting another brokerage's listing.
+## 1. Hard RSS Provenance, Freshness & Numeric Grounding Gate (Market Updates)
+- **Mandatory Provenance:** Every `market_update` post MUST bind ≥1 vetted `social_rss_items` record.
+- **Hard Freshness TTL:** Re-validates `published_at` against category TTL (≤48h rates, ≤7d news, ≤35d official monthly NWMLS/WCRER reports).
+- **Mandatory Source Citation:** Publication name (and report date/month for data) MUST appear in the post copy/visual.
+- **Zero Invented Numbers:** Every `$` dollar figure and `%` percentage in a `market_update` is cross-checked deterministically against the ingested RSS text AND audited claim-by-claim via LLM (`verify_claims_against_rss_with_llm`).
+- **Hard Block:** Any draft still failing fact verification after 2 revisions is BLOCKED and NEVER shown in Lokesh's Approval Queue.
 
-## 2. Adversarial 4-Axis Scoring Rubric (1–10 each, Average >= 8.0 to PASS)
-1. **Scroll-Stop Hook (0–10):** Would a Greater Seattle buyer/homeowner actually stop scrolling on Slide 1?
-2. **Client Utility & Save/DM-Share Value (0–10):** Does this give real local math, a checklist, or a neighborhood insight worth saving or DMing to a partner?
-3. **Data Grounding & Specificity (0–10):** Are local cities, numbers, and dates real and cited from Devon Brooks' live research?
-4. **Human Neighborly Voice & Feedback Alignment (0–10):** Does it respect every rule in `social_feedback_memory` (past Lokesh rejections & caption edits) and sound genuinely human?
-
-## 3. Episodic Feedback Memory Loop
-Whenever Lokesh clicks **Reject** (with a reason chip) or edits a caption before approving, store the exact lesson/diff in `social_feedback_memory` and inject the latest 8 lessons into Maya Reyes' and Audrey Chen's prompts on every future run.
-
-- **Platform Thumb Rule Enforcement:** Flag Instagram drafts that read like short-lived breaking rate/news headlines without an evergreen tip/checklist/humor frame; enforce no name/brokerage signature and <=2 relevant hashtags on X/Twitter.
+## 2. Channel Best Practices & Anti-Slop Linter
+- **X / Twitter:** Hook/claim in first 8 words, topic in first 10 words, ≤280 chars, 0–2 hashtags max, NO Lokesh/Real Broker signature, natural source citation.
+- **Instagram:** Always visually rich (never text-only), 3–5 localized WA hashtags max (IG official limit is 5), `Lokesh Chanana (Loki) | Real Broker LLC` in caption, compact carousels (≤5 slides max, ≤28 words/slide).
+- **Zero Fake CTAs / Buttons:** Never promise unbacked downloads (`Comment "GUIDE"/"CHECKLIST"/"MATH"`) or draw fake `"Save & Send to a Friend"` buttons.
+- **Zero AI Slop & Fair Housing:** Reject em dashes (`—`), `"It's not X, it's Y"`, `"No X, no Y, no Z"`, `"delve"`, `"game-changer"`, `"let that sink in"`, `"Agree?"`, emoji-bullet spam, placeholders, and Fair Housing violations.

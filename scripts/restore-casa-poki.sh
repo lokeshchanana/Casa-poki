@@ -256,19 +256,19 @@ if [ -f "${REPO_DIR}/scripts/casa-poki-sync.sh" ]; then
     cp -a "${REPO_DIR}/scripts/systemd/ha-guardian.timer" /etc/systemd/system/
     systemctl enable --now ha-guardian.timer
   fi
-  if [ -f "${REPO_DIR}/scripts/systemd/social-weekly-autopilot.service" ]; then
-    cp -a "${REPO_DIR}/scripts/systemd/social-weekly-autopilot.service" /etc/systemd/system/
-    cp -a "${REPO_DIR}/scripts/systemd/social-weekly-autopilot.timer" /etc/systemd/system/
-    systemctl enable --now social-weekly-autopilot.timer
+  if [ -f "${REPO_DIR}/scripts/systemd/social-rss-gather.service" ]; then
+    cp -a "${REPO_DIR}/scripts/systemd/social-rss-gather.service" /etc/systemd/system/
+    cp -a "${REPO_DIR}/scripts/systemd/social-rss-gather.timer" /etc/systemd/system/
+    systemctl enable --now social-rss-gather.timer
   fi
-  if [ -f "${REPO_DIR}/scripts/systemd/social-daily-radar.service" ]; then
-    cp -a "${REPO_DIR}/scripts/systemd/social-daily-radar.service" /etc/systemd/system/
-    cp -a "${REPO_DIR}/scripts/systemd/social-daily-radar.timer" /etc/systemd/system/
-    systemctl enable --now social-daily-radar.timer
+  if [ -f "${REPO_DIR}/scripts/systemd/social-ig-cadence-check.service" ]; then
+    cp -a "${REPO_DIR}/scripts/systemd/social-ig-cadence-check.service" /etc/systemd/system/
+    cp -a "${REPO_DIR}/scripts/systemd/social-ig-cadence-check.timer" /etc/systemd/system/
+    systemctl enable --now social-ig-cadence-check.timer
   fi
   systemctl daemon-reload
   systemctl enable --now casa-poki-sync.timer
-  log_ok "Nightly replication, Google Drive bills, HA Guardian, and Social Media v2 timers enabled."
+  log_ok "Nightly replication, Google Drive bills, HA Guardian, and Social Media v3 timers enabled."
 fi
 
 echo "========================================================================"

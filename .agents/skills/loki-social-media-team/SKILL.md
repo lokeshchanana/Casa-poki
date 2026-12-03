@@ -1,29 +1,28 @@
 ---
 name: loki-social-media-team
 description: >-
-  Master operating runbook for Lokesh Chanana's revamped Social Media Team v2 across
-  Instagram (Carousels, Feed, Stories), Facebook, X/Twitter, and Google Business Profile
-  (Google Drive Drop for Gemini Web). Enforces the Independent Social Doctrine, 7-source
-  deep viral research, Adversarial Critic Loop, Episodic Feedback Memory, zero AI sound,
-  and strict human-in-the-loop approval.
+  Master operating runbook for Lokesh Chanana's Social Media Team v3 across
+  X/Twitter, Instagram, Facebook, and Google Business Profile. Enforces vetted
+  WA State (King, Pierce, Thurston, Snohomish) + Daily Mortgage Rate RSS feeds
+  as the sole source of market updates, Team Editorial Council routing (channel
+  + text vs visual), Audrey's Hard Fact-Verification Gate, non-monotonous visual
+  design, smart IG 2-3/wk cadence with sparse humor/local reminders, and strict
+  human-in-the-loop approval.
 ---
 
-# Lokesh Chanana — Social Media Team v2 Runbook
+# Lokesh Chanana — Social Media Team v3 Runbook
 
-Read [loki-social-doctrine](../loki-social-doctrine/SKILL.md), [social-critic-antislop](../social-critic-antislop/SKILL.md), [wa-real-estate-market-intel](../wa-real-estate-market-intel/SKILL.md), and [loki-avatar-studio](../loki-avatar-studio/SKILL.md).
+Read [loki-social-doctrine](../loki-social-doctrine/SKILL.md), [wa-real-estate-market-intel](../wa-real-estate-market-intel/SKILL.md), [social-critic-antislop](../social-critic-antislop/SKILL.md), [social-analytics-cadence](../social-analytics-cadence/SKILL.md), and [loki-avatar-studio](../loki-avatar-studio/SKILL.md).
 
-## 1. The 6-Stage Cyclical Agentic Pipeline
-1. **Devon Brooks (`social_scout`)** — 7-source live intelligence (IG/TikTok viral mining, Tavily/Brave WA housing data, free Puget Sound Reddit listening, Google News RSS, Google Calendar Open Houses).
-2. **Maya Reyes (`marketing`)** — Reads `social_feedback_memory`, picks sharp PoV + Carousel Framework + Visual Archetype + Loki/Poki Photo vs. 2D Vector Avatar, drafts client-useful copy.
-3. **Audrey Chen (`auditor`)** — Runs deterministic Anti-Slop linter + 4-axis adversarial critique (score >= 8.0/10, max 2 auto-revisions back to Maya before human review).
-4. **Nadia Kapoor (`avatar_artist`)** — Curates Loki & Poki photos from Google Photos Shared Albums / Picker + approved 2D flat-vector avatars.
-5. **Leo Bennett (`content_producer`)** — Renders crisp Retina PNGs via Headless Chromium HTML/CSS (`agents/social_html_studio.py`) across 5 social archetypes + `gbp_post` (`1200×900`).
-6. **Priya Nair (`social_ops`)** — Captures owner rejection reasons & edit diffs into Episodic Feedback Memory, runs Sunday Weekly Anchor + Daily Breaking Radar, schedules approved IG/FB/X posts to Postiz, and exports approved GBP posts to Google Drive (`Casa-Poki GBP Ready To Post`) for Gemini Web.
+## 1. The 6-Stage RSS-Verified Editorial Pipeline
+1. **Devon Brooks (`social_scout`) — WA Real Estate RSS Content Gatherer:** Polls prioritized vetted RSS feeds (`social_rss_feeds` — Priority 1 core official NWMLS/Seattle Times RE/SKCR/TPCAR/Mortgage News Daily/WCRER/Urbanist, Priority 2 county papers & WA policy, Priority 3 overflow only when needed). Enforces strict RFC-2822/ISO-8601 `published_at` freshness TTLs (≤48h rates, ≤7d news, ≤35d official monthly reports), deduplicates, tags counties (`King`, `Pierce`, `Thurston`, `Snohomish`, `WA State`), and ingests article text into `social_rss_items`.
+2. **Team Editorial Council (All 6 Agents Together):** Reviews newly vetted RSS items against channel best practices and rolling 7-day IG count -> decides per story: `SKIP` vs `CREATE`, channel (`twitter`, `instagram_post`, `instagram_carousel`, or `both` adapted separately), format (`text_only` vs `visual_image` on X; bespoke visual approach on IG), and exact source citation.
+3. **Maya Reyes (`marketing`):** Drafts channel-native copy grounded strictly in the ingested RSS article text + `social_feedback_memory` (zero invented stats, mandatory source attribution, zero AI slop, zero unbacked download offers).
+4. **Audrey Chen (`auditor`):** Runs the **Hard Fact-Verification Gate** (deterministic RSS provenance + TTL check + numeric cross-check + source-citation check + anti-slop/channel linter + LLM claim-by-claim audit). Unverified or stale drafts are **HARD-BLOCKED** and never enter `PENDING_APPROVAL`.
+5. **Nadia Kapoor (`avatar_artist`) & Leo Bennett (`content_producer`):** Non-monotonous visual studio — bespoke per-post Chromium HTML/CSS/SVG art direction across 8 rotating editorial styles (never repeating the last 4), runtime AI image generation (`/tank/social/generated/`), 12 fairly-rotated 2D Loki vector poses, and real Loki & Poki photos (`/tank/social/photos/`).
+6. **Priya Nair (`social_ops`):** Manages Instagram 2–3 posts/week cadence (plus sparse Realtor/Buyer/Seller Humor or Western WA Local Update reminder posts ONLY when RSS is quiet, ≥5-day cooldown), fluid X/Twitter volume (≥75m spacing between tweets), Postiz scheduling, and GBP Google Drive drops.
 
 ## 2. Hard Safety & Scope Boundaries
+- **Sole Market-Update Source:** Market updates MUST bind ≥1 vetted fresh `social_rss_items` row — zero free-form web scraping or random SEO blogs.
 - **Static Images Only (Zero AI Sound/Voice)** until Lokesh's personal voice model is provided.
 - **Human-in-the-Loop Gate:** Zero auto-publishing. Everything stages in `PENDING_APPROVAL`.
-- **SEO Separation:** This team owns Social + GBP Local Drops; Technical Website SEO (`lokeshchanana.com` pages, schema, Search Console) belongs to a dedicated future SEO Team sharing Devon's research feed.
-
-- **Auto-Revision Loop:** Submitting revision notes via `POST /api/manager/social/posts/{id}/revise` immediately regenerates the post in-place (Maya → Audrey → Leo) and returns it to `PENDING_APPROVAL`.
-- **Content Idea / Reel Inbox:** Lokesh can drop any Reel/link/idea note in Social Studio (`POST /api/manager/social/ideas`) for Devon, Maya & Audrey to evaluate (`WORTH_IT`, `ADAPT`, `SKIP`) against the Platform Thumb Rule and convert to a draft in 1 click.

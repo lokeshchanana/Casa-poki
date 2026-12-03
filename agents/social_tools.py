@@ -1,10 +1,13 @@
 """
-Social Media Wing v2 Tool Definitions & Execution Engine
+Social Media Wing v3 Tool Definitions & Execution Engine
 ========================================================
-Unites Devon Brooks (7-source live research), Maya Reyes (Independent Social Doctrine),
-Audrey Chen (Adversarial Critic Loop + Episodic Memory), Nadia Kapoor (Loki/Poki Photos
-& 2D Vector Avatars), Leo Bennett (Headless Chromium HTML/CSS Studio), and Priya Nair
-(Postiz Scheduling + GBP Google Drive Drop + Dual Cadence).
+Unites:
+  - Devon Brooks (Prioritized WA State/King/Pierce/Thurston/Snohomish RSS Content Gatherer)
+  - Editorial Council & Maya Reyes (Channel + Text-vs-Image decisions, source-cited copy)
+  - Audrey Chen (Hard Fact-Verification Gate + Freshness TTL + Anti-Slop Critic)
+  - Nadia Kapoor (12 Rotating 2D Vector Loki Avatars + Loki & Poki Shared Album Curator)
+  - Leo Bennett (Non-Monotonous Bespoke Chromium Visual Studio + Runtime AI Image Gen)
+  - Priya Nair (IG 2-3/wk + Sparse Humor/Western WA Local Reminders + Fluid X + Postiz/GBP)
 """
 
 import json
@@ -27,18 +30,47 @@ REELS_JSON_PATH = (
     else "/home/lokesh/Casa-poki/real-estate/public/instagram_reels.json"
 )
 
+AVATAR_MOOD_KEYWORDS: Dict[str, List[str]] = {
+    "laughing": ["laugh", "humor", "smile"],
+    "humor": ["laugh", "surprised", "coffee"],
+    "thinking": ["think", "analysis", "tablet"],
+    "surprised": ["surprised", "headline", "laugh"],
+    "tablet": ["tablet", "chart", "pointing"],
+    "data": ["tablet", "thinking", "pointing"],
+    "pnw_jacket": ["rain", "jacket", "pnw", "coffee"],
+    "local": ["rain", "jacket", "coffee", "wave"],
+    "thumbs_up": ["thumbs", "win", "keys"],
+    "clipboard": ["clipboard", "checklist", "thinking"],
+    "keys": ["keys", "thumbs", "welcome"],
+    "coffee": ["coffee", "rain", "jacket"],
+    "pointing": ["pointing", "tablet"],
+}
+
 
 SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
     {
         "type": "function",
         "function": {
-            "name": "social_run_deep_research",
-            "description": "Devon Brooks runs the live 7-source WA Real Estate & Viral IG/TikTok/Reddit research sweep (within zero-spend search caps) and saves verified, source-cited briefs.",
+            "name": "social_gather_rss",
+            "description": "Devon Brooks gathers & vets fresh articles from prioritized Washington State, King, Pierce, Thurston, Snohomish & Mortgage Rate RSS feeds (strict publication-date TTL & deduplication).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "mode": {"type": "string", "enum": ["weekly", "daily_radar"], "default": "weekly"},
-                    "focus_area": {"type": "string", "default": "Greater Seattle, King & Pierce County, WA"},
+                    "include_p3": {"type": "boolean", "default": False},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "social_run_deep_research",
+            "description": "Alias for Devon Brooks' vetted WA RSS Content Gatherer (never uses unvetted web scraping for market updates).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "mode": {"type": "string", "enum": ["rss_gather", "weekly", "daily_radar"], "default": "rss_gather"},
+                    "focus_area": {"type": "string", "default": "WA State (King, Pierce, Thurston & Snohomish)"},
                 },
             },
         },
@@ -47,11 +79,15 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "social_run_weekly_pipeline",
-            "description": "Runs the full 6-stage Social Media Team v2 pipeline (Devon research -> Maya doctrine draft -> Audrey critic loop -> Nadia asset pick -> Leo Chromium render -> Priya approval queue). Supports mode='weekly', 'daily_radar', or 'custom' (freeform topic).",
+            "description": "Runs the Social Media Team v3 Editorial Council pipeline: mode='rss_cycle' (gather WA RSS -> Editorial Council decides IG vs X & Text vs Image -> Audrey Fact-Check -> Bespoke Visual Studio), 'ig_cadence_check' (2-3 IG/wk guard + sparse reminder), 'ig_reminder_humor', 'ig_reminder_local', or 'custom'.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "mode": {"type": "string", "enum": ["weekly", "daily_radar", "custom"], "default": "weekly"},
+                    "mode": {
+                        "type": "string",
+                        "enum": ["rss_cycle", "ig_cadence_check", "ig_reminder", "ig_reminder_humor", "ig_reminder_local", "custom", "weekly", "daily_radar"],
+                        "default": "rss_cycle",
+                    },
                     "custom_topic": {"type": "string", "default": ""},
                 },
             },
@@ -60,8 +96,33 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "social_list_rss_feeds",
+            "description": "List all configured Washington State, King, Pierce, Thurston, Snohomish & Rate RSS feeds with priority tiers and health status.",
+            "parameters": {
+                "type": "object",
+                "properties": {"enabled_only": {"type": "boolean", "default": False}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "social_list_rss_items",
+            "description": "List freshly ingested, date-verified WA real estate RSS articles and Editorial Council decisions.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "vetting_status": {"type": "string", "default": "VETTED"},
+                    "limit": {"type": "integer", "default": 20},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "social_research_market_and_trends",
-            "description": "Devon Brooks saves a structured Washington Real Estate Market Update or Viral Format brief with verified data points and source URLs.",
+            "description": "Log a structured research summary linked to vetted RSS sources.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -82,7 +143,7 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "social_list_research_briefs",
-            "description": "List recent verified WA real estate and viral IG/TikTok/Reddit research briefs.",
+            "description": "List recent vetted WA real estate RSS gather briefs.",
             "parameters": {
                 "type": "object",
                 "properties": {"limit": {"type": "integer", "default": 10}},
@@ -93,11 +154,11 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "social_list_media_assets",
-            "description": "Nadia Kapoor lists available 2D Vector Avatars and Loki/Poki personal photos with subject_tag and approval_status.",
+            "description": "Nadia Kapoor lists available 2D Vector Avatars, Loki & Poki personal photos, and AI-generated visuals.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "asset_type": {"type": "string", "enum": ["avatar", "photo", "all"], "default": "all"},
+                    "asset_type": {"type": "string", "enum": ["avatar", "photo", "generated", "all"], "default": "all"},
                     "subject_tag": {"type": "string", "default": "all"},
                 },
             },
@@ -107,7 +168,7 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "social_import_google_photos_album",
-            "description": "Nadia Kapoor imports photos of Lokesh or Poki from a shared Google Photos album URL into /tank/social/photos/.",
+            "description": "Nadia Kapoor imports & syncs photos of Lokesh and Poki from a shared Google Photos album URL into /tank/social/photos/ (up to 60 photos, deduplicated).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -122,7 +183,7 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "social_render_content",
-            "description": "Leo Bennett renders STATIC social graphics via Headless Chromium HTML/CSS across 6 Independent Social Doctrine archetypes (viral_carousel, editorial_photo, data_infographic, native_notes, loki_poki_story, gbp_post — ZERO AI audio), runs Audrey's Critic score, and queues as PENDING_APPROVAL.",
+            "description": "Leo Bennett renders non-monotonous STATIC social graphics via Bespoke Headless Chromium HTML/CSS/SVG (ZERO AI audio), checks Audrey's Critic & compliance gate, and stages in PENDING_APPROVAL.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -132,14 +193,14 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
                     },
                     "archetype": {
                         "type": "string",
-                        "enum": ["viral_carousel", "editorial_photo", "data_infographic", "native_notes", "loki_poki_story", "gbp_post"],
-                        "default": "viral_carousel",
+                        "default": "bespoke_editorial",
                     },
-                    "pillar": {"type": "string", "default": "market_update"},
-                    "visual_mode": {"type": "string", "enum": ["animated_avatar", "real_photo", "hybrid"], "default": "animated_avatar"},
+                    "pillar": {"type": "string", "default": "custom"},
+                    "visual_mode": {"type": "string", "enum": ["bespoke_html", "animated_avatar", "real_photo", "ai_generated", "text_only"], "default": "animated_avatar"},
                     "subject_preference": {"type": "string", "default": ""},
+                    "mood_preference": {"type": "string", "default": ""},
                     "kicker": {"type": "string"},
-                    "region": {"type": "string", "default": "Greater Seattle, WA"},
+                    "region": {"type": "string", "default": "Western Washington"},
                     "title": {"type": "string"},
                     "subheadline": {"type": "string", "default": ""},
                     "hook": {"type": "string"},
@@ -150,7 +211,8 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
                     "stats": {"type": "array", "items": {"type": "object"}},
                     "bullet_points": {"type": "array", "items": {"type": "string"}},
                     "sources": {"type": "array", "items": {"type": "string"}},
-                    "poll_question": {"type": "string", "default": "Would you make this move?"},
+                    "rss_item_ids": {"type": "array", "items": {"type": "string"}},
+                    "poll_question": {"type": "string", "default": "What is your take?"},
                     "asset_id": {"type": "string"},
                     "scheduled_for": {"type": "string"},
                 },
@@ -162,7 +224,7 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "social_list_approval_queue",
-            "description": "Priya Nair lists posts in the Approval Queue with Critic scores and cited sources.",
+            "description": "Priya Nair lists posts in the Approval Queue with Fact-Check status, Critic scores & cited RSS sources.",
             "parameters": {
                 "type": "object",
                 "properties": {"status": {"type": "string", "default": "PENDING_APPROVAL"}},
@@ -181,7 +243,7 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "social_compute_cadence",
-            "description": "Priya Nair updates the static-image + GBP Pacific Time weekly cadence.",
+            "description": "Priya Nair updates the v3 cadence rules (IG 2-3/week + sparse humor/Western WA local reminders; fluid X/Twitter volume).",
             "parameters": {"type": "object", "properties": {}},
         },
     },
@@ -208,7 +270,12 @@ def pick_visual_asset_v2(
     visual_mode: str,
     asset_id: Optional[str] = None,
     subject_preference: Optional[str] = None,
+    mood_preference: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """
+    Fairly rotates ALL `MASTER` and `APPROVED` avatars (fixing the old MASTER starvation bug!)
+    and matches avatar pose or Loki/Poki photo subject cleanly to the post mood.
+    """
     assets = social_db.list_media_assets()
     chosen_ids: List[str] = []
     primary = None
@@ -216,34 +283,46 @@ def pick_visual_asset_v2(
     if asset_id:
         specific = social_db.get_media_asset(asset_id)
         if specific and specific.get("approval_status") != "REJECTED" and os.path.exists(specific["file_path"]):
-            primary = specific["file_path"]
-            chosen_ids.append(specific["id"])
+            return {"primary": specific["file_path"], "asset_ids": [specific["id"]]}
 
-    rank = {"MASTER": 0, "APPROVED": 1, "PENDING_REVIEW": 2}
+    # Treat MASTER and APPROVED equally in rotation tier so all 12 approved poses rotate by least usage_count!
+    tier = {"MASTER": 0, "APPROVED": 0, "PENDING_REVIEW": 1}
     avatars = sorted(
         [a for a in assets if a["asset_type"] == "avatar" and a.get("approval_status") != "REJECTED" and os.path.exists(a["file_path"])],
-        key=lambda x: (rank.get(x.get("approval_status", "PENDING_REVIEW"), 3), x.get("usage_count", 0)),
+        key=lambda x: (tier.get(x.get("approval_status", "PENDING_REVIEW"), 2), x.get("usage_count", 0), x.get("id", "")),
     )
     photos = sorted(
-        [a for a in assets if a["asset_type"] != "avatar" and a.get("approval_status") != "REJECTED" and os.path.exists(a["file_path"])],
-        key=lambda x: x.get("usage_count", 0),
+        [a for a in assets if a["asset_type"] == "photo" and a.get("approval_status") != "REJECTED" and os.path.exists(a["file_path"])],
+        key=lambda x: (x.get("usage_count", 0), x.get("id", "")),
     )
 
     if visual_mode == "real_photo":
-        if not primary and photos:
-            # Prefer matching subject (e.g., poki or loki_and_poki) when requested
+        if photos:
             if subject_preference:
-                pref = next((p for p in photos if subject_preference in (p.get("subject_tag") or "")), None)
-                if pref:
-                    primary = pref["file_path"]
-                    chosen_ids.append(pref["id"])
+                pref_matches = [p for p in photos if subject_preference in (p.get("subject_tag") or "")]
+                if pref_matches:
+                    primary = pref_matches[0]["file_path"]
+                    chosen_ids.append(pref_matches[0]["id"])
             if not primary:
-                primary = photos[0]["file_path"]
-                chosen_ids.append(photos[0]["id"])
-    else:
-        if not primary and avatars:
-            primary = avatars[0]["file_path"]
-            chosen_ids.append(avatars[0]["id"])
+                # Prefer loki_and_poki / poki over repeated headshot when available
+                non_profile = [p for p in photos if "loki-profile" not in (p.get("file_path") or "").lower()]
+                pool = non_profile if non_profile else photos
+                primary = pool[0]["file_path"]
+                chosen_ids.append(pool[0]["id"])
+    elif visual_mode == "animated_avatar":
+        if avatars:
+            if mood_preference:
+                kws = AVATAR_MOOD_KEYWORDS.get(mood_preference.lower().strip(), [mood_preference.lower().strip()])
+                mood_matches = [
+                    a for a in avatars
+                    if any(kw in f"{a.get('pose_or_tags', '')} {a.get('title', '')} {a.get('file_path', '')}".lower() for kw in kws)
+                ]
+                if mood_matches:
+                    primary = mood_matches[0]["file_path"]
+                    chosen_ids.append(mood_matches[0]["id"])
+            if not primary:
+                primary = avatars[0]["file_path"]
+                chosen_ids.append(avatars[0]["id"])
 
     return {"primary": primary, "asset_ids": chosen_ids}
 
@@ -252,7 +331,10 @@ def _next_recommended_slot(platform: str) -> str:
     rules = social_db.list_cadence_rules()
     match = next((r for r in rules if r["platform"] == platform), None)
     now_local = datetime.utcnow() - timedelta(hours=8)
-    target = (now_local + timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
+    if platform == "twitter":
+        target = (now_local + timedelta(minutes=30)).replace(second=0, microsecond=0)
+        return target.isoformat() + "-08:00"
+    target = (now_local + timedelta(days=1)).replace(hour=11, minute=0, second=0, microsecond=0)
     if match:
         try:
             hh, mm = map(int, match["time_pt"].split(":"))
@@ -321,13 +403,12 @@ async def sync_analytics_and_reels() -> Dict[str, Any]:
 def compute_adaptive_cadence() -> Dict[str, Any]:
     summary = social_db.get_analytics_summary()
     rules = [
-        {"platform": "instagram_carousel", "day_of_week": "Mon", "time_pt": "08:30", "pillar": "local_math", "recommended_format": "4:5 High-Save Value-Stack Carousel", "preferred_visual_mode": "animated_avatar", "confidence": 0.85, "rationale": "Exact Puget Sound monthly math & closing guides earn top saves."},
-        {"platform": "market_infographic", "day_of_week": "Tue", "time_pt": "12:00", "pillar": "market_update", "recommended_format": "4:5 Live WA Data-Story Infographic", "preferred_visual_mode": "animated_avatar", "confidence": 0.86, "rationale": "Verified King/Pierce/Snohomish charts + transparent Vector Loki."},
-        {"platform": "gbp_post", "day_of_week": "Wed", "time_pt": "09:00", "pillar": "local_seo_gbp", "recommended_format": "4:3 GBP Post -> Google Drive Drop", "preferred_visual_mode": "real_photo", "confidence": 0.84, "rationale": "Weekly hyper-local WA city update ready for Gemini Web -> GBP."},
-        {"platform": "instagram_story", "day_of_week": "Wed", "time_pt": "16:30", "pillar": "loki_and_poki", "recommended_format": "9:16 Loki & Poki Polaroid Story + Poll", "preferred_visual_mode": "real_photo", "confidence": 0.82, "rationale": "Real photos of Lokesh & Poki break AI fatigue & spark Story DMs."},
-        {"platform": "instagram_post", "day_of_week": "Thu", "time_pt": "17:30", "pillar": "neighborhood_tradeoff", "recommended_format": "4:5 Editorial Photo / Neighborhood Guide", "preferred_visual_mode": "real_photo", "confidence": 0.83, "rationale": "Evening commute window maximizes partner DM shares (Sends/Reach)."},
-        {"platform": "twitter", "day_of_week": "Fri", "time_pt": "08:30", "pillar": "data_vs_headlines", "recommended_format": "16:9 Native Notes Contrarian Take", "preferred_visual_mode": "animated_avatar", "confidence": 0.78, "rationale": "Sharp sourced WA numbers countering national housing clickbait."},
-        {"platform": "facebook", "day_of_week": "Sat", "time_pt": "10:30", "pillar": "buyer_protection", "recommended_format": "1.91:1 Community Playbook / Open House", "preferred_visual_mode": "real_photo", "confidence": 0.77, "rationale": "Weekend local homeowner & open house browsing peak."},
+        {"platform": "instagram_post", "day_of_week": "Mon", "time_pt": "11:00", "pillar": "market_update", "recommended_format": "4:5 Bespoke Editorial Visual (Vetted WA RSS)", "preferred_visual_mode": "bespoke_html", "confidence": 0.89, "rationale": "2-3 IG posts/week target; visually striking, source-cited WA updates."},
+        {"platform": "instagram_carousel", "day_of_week": "Wed", "time_pt": "17:00", "pillar": "market_update", "recommended_format": "4:5 Compact Visual Story (3-5 slides, non-template)", "preferred_visual_mode": "animated_avatar", "confidence": 0.87, "rationale": "High-save compact breakdown; rotates across 8 visual moods & 12 Loki poses."},
+        {"platform": "instagram_post", "day_of_week": "Fri", "time_pt": "12:00", "pillar": "ig_reminder_engagement", "recommended_format": "4:5 Humor / Loki & Poki / Western WA Local Update", "preferred_visual_mode": "real_photo", "confidence": 0.84, "rationale": "Gap-filler engagement post (far and few in-between) ONLY if weekly IG count < 2-3."},
+        {"platform": "twitter", "day_of_week": "Daily", "time_pt": "08:30", "pillar": "market_update", "recommended_format": "Fluid RSS-Verified Tweet (Text or Visual)", "preferred_visual_mode": "text_only", "confidence": 0.91, "rationale": "Morning RSS Editorial Council sweep; team chooses volume (0 to many) & text vs visual."},
+        {"platform": "twitter", "day_of_week": "Daily", "time_pt": "15:30", "pillar": "market_update", "recommended_format": "Afternoon WA County / Rate Take (Spaced >=60m)", "preferred_visual_mode": "text_only", "confidence": 0.86, "rationale": "Afternoon RSS sweep; strict 48h rate TTL & mandatory source citation."},
+        {"platform": "gbp_post", "day_of_week": "On-Demand", "time_pt": "09:00", "pillar": "local_seo_gbp", "recommended_format": "4:3 GBP Update -> Google Drive Drop", "preferred_visual_mode": "real_photo", "confidence": 0.82, "rationale": "Hyper-local WA city update exported to Google Drive for Gemini Web."},
     ]
     saved = social_db.replace_cadence_rules(rules)
     return {"ok": True, "rules": saved, "analytics_summary": summary}
@@ -349,7 +430,6 @@ async def approve_and_schedule_post(
 
     if edited_caption is not None and edited_caption.strip() != orig_caption.strip():
         social_db.update_social_post(post_id, caption=caption, scheduled_for=sched)
-        # Capture owner's caption edit into Episodic Feedback Memory!
         social_db.record_feedback_memory(
             feedback_type="caption_edit",
             post_id=post_id,
@@ -363,12 +443,12 @@ async def approve_and_schedule_post(
             feedback_type="approval_win",
             post_id=post_id,
             reason_tag="approved_clean",
-            lesson=f"Approved {post.get('archetype', post['platform'])} titled '{post['title'][:80]}' (repeat this angle & visual craft).",
+            lesson=f"Approved {post.get('visual_style') or post.get('archetype', post['platform'])} titled '{post['title'][:80]}' (repeat this craft).",
             platform=post["platform"],
             archetype=post.get("archetype", ""),
         )
 
-    # Branch 1: GBP Post -> Auto-Export to Google Drive (`Casa-Poki GBP Ready To Post`) for Gemini Web!
+    # Branch 1: GBP Post -> Auto-Export to Google Drive for Gemini Web
     if post["platform"] == "gbp_post" or post.get("archetype") == "gbp_post":
         img = (post.get("media_paths") or [None])[0]
         exp = await social_gbp_drive.export_gbp_post_to_drive(
@@ -384,7 +464,7 @@ async def approve_and_schedule_post(
                 scheduled_for=sched,
                 gdrive_export_url=exp.get("folder_url", ""),
             )
-            return {"ok": True, "dispatched_to": "google_drive_gbp", "gdrive": exp, "post": updated}
+            return {"ok": True, "dispatched_to": "gdrive_gbp", "gdrive": exp, "post": updated}
         updated = social_db.update_social_post(post_id, status="APPROVED", scheduled_for=sched)
         return {"ok": True, "dispatched_to": "local_approved_ready", "note": f"GBP Drive export error: {exp.get('error')}", "post": updated}
 
@@ -409,7 +489,10 @@ async def approve_and_schedule_post(
                     up = await postiz_client.upload_media(mp)
                     if up.get("ok") and up.get("media"):
                         uploaded_media.append(up["media"])
-            full_text = f"{caption}\n\n{post.get('hashtags', '')}".strip()
+            hashtags_str = (post.get("hashtags") or "").strip()
+            full_text = f"{caption}\n\n{hashtags_str}".strip() if (hashtags_str and hashtags_str.split()[0] not in caption) else caption.strip()
+            if post["platform"] == "twitter" and len(full_text) > 280:
+                full_text = caption.strip()[:280]
             extra_settings = {"post_type": "story"} if post["platform"] == "instagram_story" else {}
             res = await postiz_client.create_scheduled_post(
                 integration_id=target_integ,
@@ -443,42 +526,40 @@ async def approve_and_schedule_post(
     return {
         "ok": True,
         "dispatched_to": "local_approved_ready",
-        "note": "Approved locally. Paste your live POSTIZ_API_KEY in /tank/agents/.env to enable automatic Instagram/FB/X scheduling.",
+        "note": "Approved locally. Ensure POSTIZ_API_KEY is active in /tank/agents/.env for automatic scheduling.",
         "post": updated,
     }
-
-
-def _infer_archetype(platform: str, explicit: Optional[str]) -> str:
-    if explicit:
-        return explicit
-    mapping = {
-        "instagram_carousel": "viral_carousel",
-        "instagram_post": "editorial_photo",
-        "market_infographic": "data_infographic",
-        "instagram_story": "loki_poki_story",
-        "facebook": "editorial_photo",
-        "twitter": "native_notes",
-        "gbp_post": "gbp_post",
-    }
-    return mapping.get(platform, "viral_carousel")
 
 
 async def execute_social_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     social_db.init_social_db()
 
+    if name == "social_gather_rss":
+        return await social_research.gather_vetted_wa_rss(include_p3=bool(args.get("include_p3", False)))
+
     if name == "social_run_deep_research":
-        mode = args.get("mode", "weekly")
-        if mode == "daily_radar":
-            return await social_research.run_daily_breaking_radar()
-        return await social_research.run_deep_weekly_research(focus_area=args.get("focus_area", "Greater Seattle, King & Pierce County, WA"))
+        mode = args.get("mode", "rss_gather")
+        return await social_research.gather_vetted_wa_rss(include_p3=(mode == "weekly"))
 
     if name == "social_run_weekly_pipeline":
         import social_pipeline
         return await social_pipeline.run_autonomous_social_pipeline(
-            mode=args.get("mode", "weekly"),
+            mode=args.get("mode", "rss_cycle"),
             custom_topic=args.get("custom_topic", ""),
             use_agy=bool(args.get("use_agy", True)),
         )
+
+    if name == "social_list_rss_feeds":
+        return {"ok": True, "feeds": social_db.list_rss_feeds(enabled_only=bool(args.get("enabled_only", False)))}
+
+    if name == "social_list_rss_items":
+        return {
+            "ok": True,
+            "items": social_db.list_rss_items(
+                vetting_status=args.get("vetting_status", "VETTED"),
+                limit=int(args.get("limit", 20)),
+            ),
+        }
 
     if name == "social_import_google_photos_album":
         return await google_photos_picker.import_shared_album(
@@ -490,7 +571,7 @@ async def execute_social_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]
         res = social_db.save_research_brief(
             brief_type=args.get("brief_type", "market_update"),
             title=args.get("title", "WA Market Update"),
-            region=args.get("region", "Greater Seattle, WA"),
+            region=args.get("region", "Western Washington"),
             hook=args.get("hook", ""),
             data_points=args.get("data_points", []),
             sources=args.get("sources", []),
@@ -512,92 +593,112 @@ async def execute_social_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]
         }
 
     if name == "social_render_content":
-        platform = args.get("platform", "instagram_carousel")
+        platform = args.get("platform", "instagram_post")
         if platform in ("instagram_reel", "tiktok") and not social_studio.ALLOW_AI_AUDIO:
             return {
                 "ok": False,
-                "error": "AI-sound video formats are disabled until Lokesh's personal voice model is connected. Use static formats (instagram_carousel, instagram_post, market_infographic, instagram_story, facebook, twitter, gbp_post).",
+                "error": "AI-sound video formats are disabled until Lokesh's personal voice model is connected.",
             }
 
-        archetype = _infer_archetype(platform, args.get("archetype"))
         visual_mode = args.get("visual_mode", "animated_avatar")
-        kicker = args.get("kicker", "GREATER SEATTLE")
-        title = args.get("title", "Puget Sound Real Estate Reality")
+        kicker = args.get("kicker", "WESTERN WASHINGTON")
+        title = args.get("title", "Western WA Real Estate Note")
         subheadline = args.get("subheadline", "")
-        caption = social_critic.auto_clean_caption(args.get("caption", ""))
+        caption = social_critic.auto_clean_caption(args.get("caption", ""), platform=platform)
+        hashtags = social_critic.trim_hashtags_for_platform(args.get("hashtags", ""), platform=platform)
         sources = args.get("sources") or []
+        rss_ids = args.get("rss_item_ids") or []
+        rss_items = social_db.get_rss_items_by_ids(rss_ids)
         cards = args.get("cards") or []
-        vis = pick_visual_asset_v2(visual_mode, args.get("asset_id"), args.get("subject_preference"))
+        pillar = args.get("pillar", "custom")
+        post_category = "market_update" if rss_items else (pillar if pillar in ("ig_reminder_humor", "ig_reminder_local") else "custom")
 
-        source_note = (sources[0].split("/")[2] if sources and "://" in sources[0] else "Local WA Research")
+        recent_styles = social_db.get_recent_visual_styles(limit=4)
+        style = social_html_studio.pick_fresh_visual_style(
+            recent_styles=recent_styles,
+            preferred_style=args.get("archetype") or "",
+            post_category=post_category,
+            visual_mode=visual_mode,
+        )
+        vis = (
+            {"primary": None, "asset_ids": []}
+            if visual_mode == "text_only"
+            else pick_visual_asset_v2(
+                visual_mode=visual_mode,
+                asset_id=args.get("asset_id"),
+                subject_preference=args.get("subject_preference"),
+                mood_preference=args.get("mood_preference"),
+            )
+        )
+        source_note = (
+            rss_items[0]["source_name"]
+            if rss_items
+            else (sources[0].split("/")[2] if sources and "://" in sources[0] else "")
+        )
+
         media_paths: List[str] = []
-
-        if archetype == "viral_carousel":
-            if not cards:
-                short_body = args.get("storyline") or caption.split("\n")[0].strip()
-                cards = [
-                    {"title": "What The Local Data Shows", "body": short_body[:145]},
-                    {"title": "What It Means For Your Move", "body": "Zoom in to neighborhood-level comps before relying on national headlines."},
-                ]
-            media_paths = await social_html_studio.render_viral_carousel_html(
-                kicker=kicker, headline=title, subheadline=subheadline,
-                slides=cards, visual_path=vis["primary"], visual_mode=visual_mode, source_note=source_note,
-            )
-            if platform == "instagram_post":
-                media_paths = media_paths[:1]
-        elif archetype == "editorial_photo":
-            p = await social_html_studio.render_editorial_photo_html(
-                kicker=kicker, headline=title, subtext=subheadline or args.get("storyline", ""),
-                photo_path=vis["primary"],
-            )
-            media_paths = [p]
-        elif archetype == "data_infographic":
-            stats = args.get("stats") or [
-                {"value": "LOCAL", "label": args.get("region", "KING COUNTY").upper(), "delta": "DATA", "bar_pct": 80, "note": subheadline or caption[:80]},
-            ]
-            p = await social_html_studio.render_data_infographic_html(
-                region=args.get("region") or kicker, headline=title, stats=stats,
-                avatar_path=vis["primary"] if visual_mode != "real_photo" else None,
-                source_note=source_note, tall=(platform == "instagram_story"),
-            )
-            media_paths = [p]
-        elif archetype == "native_notes":
-            bps = args.get("bullet_points") or [c.get("body", "") for c in cards][:4] or [s.strip() for s in caption.split(".") if s.strip()][:3]
-            p = await social_html_studio.render_native_notes_html(
-                headline=title, bullets=bps, closing_punch=subheadline,
-                landscape=(platform in ("twitter", "facebook")),
-            )
-            media_paths = [p]
-        elif archetype == "loki_poki_story":
-            p = await social_html_studio.render_loki_poki_story_html(
-                kicker=kicker, headline=title, note=args.get("storyline") or subheadline or caption[:140],
-                poll_question=args.get("poll_question", "Would you move to this neighborhood?"),
-                photo_path=vis["primary"],
-            )
-            media_paths = [p]
-        elif archetype == "gbp_post":
-            bps = args.get("bullet_points") or [c.get("title", "") for c in cards][:3] or [s.strip() for s in caption.split(".") if s.strip()][:3]
-            p = await social_html_studio.render_gbp_post_html(
-                region=args.get("region") or kicker, headline=title, highlights=bps,
-                visual_path=vis["primary"], visual_mode=visual_mode,
-            )
-            media_paths = [p]
+        if visual_mode != "text_only":
+            if platform == "instagram_carousel":
+                slides = cards or [{"title": "Key Point", "body": subheadline or caption[:140]}]
+                media_paths = await social_html_studio.render_viral_carousel_html(
+                    kicker=kicker, headline=title, subheadline=subheadline,
+                    slides=slides[:3], visual_path=vis["primary"], visual_mode=visual_mode,
+                    source_note=source_note, style=style,
+                )
+            elif platform == "instagram_story":
+                p = await social_html_studio.render_loki_poki_story_html(
+                    kicker=kicker, headline=title, note=subheadline or caption[:140],
+                    poll_question=args.get("poll_question", "What do you think?"),
+                    photo_path=vis["primary"],
+                )
+                media_paths = [p]
+            elif platform == "gbp_post":
+                bps = args.get("bullet_points") or [s.strip() for s in caption.split(".") if s.strip()][:3]
+                p = await social_html_studio.render_gbp_post_html(
+                    region=args.get("region") or kicker, headline=title, highlights=bps,
+                    visual_path=vis["primary"], visual_mode=visual_mode, source_note=source_note,
+                )
+                media_paths = [p]
+            elif platform == "market_infographic" or args.get("stats"):
+                stats = args.get("stats") or [{"value": "WA", "label": kicker, "delta": "DATA", "bar_pct": 75, "note": subheadline}]
+                p = await social_html_studio.render_data_infographic_html(
+                    region=args.get("region") or kicker, headline=title, stats=stats,
+                    avatar_path=vis["primary"] if visual_mode == "animated_avatar" else None,
+                    source_note=source_note, style=style,
+                )
+                media_paths = [p]
+            else:
+                p = await social_html_studio.render_editorial_poster_html(
+                    kicker=kicker,
+                    headline=title,
+                    subheadline=subheadline or args.get("storyline", ""),
+                    bullets=args.get("bullet_points") or [],
+                    style=style,
+                    visual_path=vis["primary"],
+                    visual_mode=visual_mode,
+                    source_note=source_note,
+                    landscape=(platform in ("twitter", "facebook")),
+                    omit_signature=(platform == "twitter"),
+                )
+                media_paths = [p]
 
         critic_report = social_critic.score_social_draft(
             title=title, hook=args.get("hook", title), caption=caption,
-            platform=platform, slides=cards, sources=sources, archetype=archetype,
+            platform=platform, slides=cards, sources=sources,
+            archetype=style["id"], rss_items=rss_items, post_category=post_category,
+            hashtags=hashtags,
         )
         sched = args.get("scheduled_for") or _next_recommended_slot(platform)
         post = social_db.create_social_post(
             platform=platform,
-            archetype=archetype,
+            archetype="text_only" if visual_mode == "text_only" else style["id"],
             title=title,
             caption=caption,
-            pillar=args.get("pillar", "market_update"),
+            pillar=pillar,
             visual_mode=visual_mode,
             hook=args.get("hook", ""),
             storyline=args.get("storyline", ""),
-            hashtags=args.get("hashtags", ""),
+            hashtags=hashtags,
             media_paths=media_paths,
             asset_ids=vis["asset_ids"],
             status="PENDING_APPROVAL",
@@ -606,6 +707,9 @@ async def execute_social_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]
             critic_score=critic_report.get("overall_score", 8.0),
             critic_report=critic_report,
             sources=sources,
+            rss_item_ids=rss_ids,
+            visual_style="" if visual_mode == "text_only" else style["id"],
+            post_category=post_category,
         )
         return {"ok": True, "post": post, "critic": critic_report}
 
