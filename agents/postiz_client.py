@@ -7,6 +7,7 @@ post scheduling (ONLY after owner approval), and past-post analytics.
 """
 
 import os
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 import httpx
 
@@ -132,12 +133,19 @@ async def create_scheduled_post(
         return {"ok": False, "error": str(e)}
 
 
-async def get_analytics(days: int = 30) -> Dict[str, Any]:
+async def list_posts(days_back: int = 14, days_ahead: int = 30) -> Dict[str, Any]:
     if not POSTIZ_API_KEY:
         return {"ok": False, "error": "POSTIZ_API_KEY not configured", "items": []}
+    now = datetime.now(timezone.utc)
+    start_iso = (now - timedelta(days=days_back)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    end_iso = (now + timedelta(days=days_ahead)).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
-            r = await client.get(f"{POSTIZ_BASE_URL}/posts", headers=_headers())
+            r = await client.get(
+                f"{POSTIZ_BASE_URL}/posts",
+                headers=_headers(),
+                params={"startDate": start_iso, "endDate": end_iso},
+            )
             if r.status_code >= 400:
                 return {"ok": False, "status": r.status_code, "error": r.text[:400], "items": []}
             data = r.json()
@@ -145,3 +153,7 @@ async def get_analytics(days: int = 30) -> Dict[str, Any]:
             return {"ok": True, "items": items}
     except Exception as e:
         return {"ok": False, "error": str(e), "items": []}
+
+
+async def get_analytics(days: int = 30) -> Dict[str, Any]:
+    return await list_posts(days_back=days, days_ahead=30)

@@ -351,8 +351,31 @@ def _is_same_channel_group(p1: str, p2: str) -> bool:
 
 
 async def _collect_occupied_slots(platform: str) -> List[Tuple[datetime, str]]:
-    """Collect scheduled/published timestamps from both local social_db and live Postiz."""
+    """Collect scheduled/published timestamps with live Postiz as source of truth, plus local-only posts."""
     occupied: List[Tuple[datetime, str]] = []
+    seen_postiz_ids = set()
+
+    if postiz_client.is_configured():
+        try:
+            res = await postiz_client.list_posts(days_back=14, days_ahead=30)
+            if res.get("ok"):
+                for item in res.get("items", []):
+                    pid = str(item.get("id") or "")
+                    if pid:
+                        seen_postiz_ids.add(pid)
+                    state = (item.get("state") or "").upper()
+                    if state in ("ERROR", "DRAFT"):
+                        continue
+                    prov = (item.get("provider") or item.get("integration", {}).get("providerIdentifier") or "").lower()
+                    mapped_plat = "twitter" if prov in ("x", "twitter") else ("instagram_post" if "insta" in prov else prov)
+                    if mapped_plat and not _is_same_channel_group(platform, mapped_plat):
+                        continue
+                    dt = _parse_iso_pt(item.get("publishDate") or item.get("date") or item.get("scheduledAt"))
+                    if dt:
+                        occupied.append((dt, f"postiz_{pid}"))
+        except Exception:
+            pass
+
     active_statuses = {"SCHEDULED_POSTIZ", "APPROVED", "PUBLISHED", "EXPORTED_GDRIVE_GBP"}
     for p in social_db.list_social_posts(limit=200):
         if p.get("status") not in active_statuses:
@@ -360,24 +383,12 @@ async def _collect_occupied_slots(platform: str) -> List[Tuple[datetime, str]]:
         p_plat = (p.get("platform") or "").lower()
         if not _is_same_channel_group(platform, p_plat):
             continue
+        pid = str(p.get("postiz_post_id") or "")
+        if pid and pid in seen_postiz_ids:
+            continue  # Live Postiz timestamp already authoritative
         dt = _parse_iso_pt(p.get("scheduled_for") or p.get("published_at"))
         if dt:
             occupied.append((dt, p.get("id", "local")))
-
-    if postiz_client.is_configured():
-        try:
-            res = await postiz_client.get_analytics(days=30)
-            if res.get("ok"):
-                for item in res.get("items", []):
-                    prov = (item.get("provider") or item.get("integration", {}).get("providerIdentifier") or "").lower()
-                    mapped_plat = "twitter" if prov in ("x", "twitter") else ("instagram_post" if "insta" in prov else prov)
-                    if mapped_plat and not _is_same_channel_group(platform, mapped_plat):
-                        continue
-                    dt = _parse_iso_pt(item.get("publishDate") or item.get("date") or item.get("scheduledAt"))
-                    if dt:
-                        occupied.append((dt, f"postiz_{item.get('id', '')}"))
-        except Exception:
-            pass
     return occupied
 
 
@@ -398,21 +409,25 @@ async def suggest_cadence_slot(post_id: str) -> Dict[str, Any]:
     occupied_dts = sorted([dt for dt, _ in occupied])
 
     if platform == "twitter":
-        # Space >= 75 mins from now and from any existing X post, within 07:30 - 20:00 PT
+        # Respect max 3 tweets/day (avoid piling onto busy days) and >= 90 min spacing within 08:00 - 20:00 PT
         cand = max(min_future, now_pt + timedelta(minutes=30))
-        for _ in range(96):
-            if cand.hour < 7 or (cand.hour == 7 and cand.minute < 30):
-                cand = cand.replace(hour=8, minute=30)
+        for _ in range(180):
+            if cand.hour < 8:
+                cand = cand.replace(hour=8, minute=0)
             elif cand.hour >= 20:
-                cand = (cand + timedelta(days=1)).replace(hour=8, minute=30)
-            conflict = any(abs((cand - dt).total_seconds()) < 75 * 60 for dt in occupied_dts)
+                cand = (cand + timedelta(days=1)).replace(hour=8, minute=0)
+            day_posts = [dt for dt in occupied_dts if dt.date() == cand.date()]
+            if len(day_posts) >= 3:
+                cand = (cand + timedelta(days=1)).replace(hour=8, minute=0)
+                continue
+            conflict = any(abs((cand - dt).total_seconds()) < 90 * 60 for dt in day_posts)
             if not conflict:
                 break
-            cand += timedelta(minutes=75)
-        recent_count = sum(1 for dt in occupied_dts if dt.date() == cand.date())
+            cand += timedelta(minutes=90)
+        day_count = sum(1 for dt in occupied_dts if dt.date() == cand.date())
         rationale = (
-            f"Spaced >=75 min from {recent_count} existing X post(s) on {cand.strftime('%b %d')} "
-            f"within active PNW hours (7:30 AM–8:00 PM PT)."
+            f"Checked {len(occupied_dts)} scheduled/published X posts. "
+            f"{cand.strftime('%b %d')} has {day_count}/3 X post(s) so far; spaced >=90 min from existing slots."
         )
     elif platform in IG_PLATFORMS:
         # 2-3 IG posts/week target; reserve room for 1-2 manual House Tour videos by capping AI-scheduled IG at 2/week
