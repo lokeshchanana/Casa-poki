@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Phone, Mail, MapPin, Send, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { SocialCardsGrid } from './SocialLinks';
+
+const TURNSTILE_SITE_KEY = '0x4AAAAAAGfINV7-fOtUu7Ky';
+const TURNSTILE_ACTION = 'website-contact';
 
 const CONTACT_PURPOSES = [
   { value: 'Buying a Home', label: 'Buying a Home' },
@@ -22,6 +25,76 @@ export default function ContactSection() {
   const [submitted, setSubmitted] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileError, setTurnstileError] = useState('');
+
+  const formStartedAtRef = useRef(Date.now());
+  const turnstileContainerRef = useRef(null);
+  const turnstileWidgetIdRef = useRef(null);
+
+  useEffect(() => {
+    if (submitted) return;
+    let cancelled = false;
+
+    const renderWidget = () => {
+      if (cancelled || !window.turnstile || !turnstileContainerRef.current) return;
+      if (turnstileWidgetIdRef.current !== null) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {
+          // ignore cleanup error
+        }
+        turnstileWidgetIdRef.current = null;
+      }
+      const isDark = document.documentElement.classList.contains('dark');
+      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: TURNSTILE_ACTION,
+        theme: isDark ? 'dark' : 'light',
+        callback: (token) => {
+          setTurnstileToken(token);
+          setTurnstileError('');
+        },
+        'expired-callback': () => {
+          setTurnstileToken('');
+        },
+        'error-callback': () => {
+          setTurnstileToken('');
+          setTurnstileError('Security check could not load. Please refresh and try again.');
+        },
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      const existingScript = document.querySelector('script[data-turnstile-api="true"]');
+      if (existingScript) {
+        existingScript.addEventListener('load', renderWidget, { once: true });
+      } else {
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstileApi = 'true';
+        script.addEventListener('load', renderWidget, { once: true });
+        document.head.appendChild(script);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      if (window.turnstile && turnstileWidgetIdRef.current !== null) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {
+          // ignore cleanup error
+        }
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, [submitted]);
 
   const handlePhoneChange = (e) => {
     const value = e.target.value;
@@ -46,8 +119,14 @@ export default function ContactSection() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
     setErrorMessage('');
+
+    if (!honeypot && !turnstileToken) {
+      setErrorMessage('Please complete the security verification below before submitting.');
+      return;
+    }
+
+    setIsSubmitting(true);
 
     const payload = {
       name: name.trim(),
@@ -55,7 +134,10 @@ export default function ContactSection() {
       email: email.trim().toLowerCase(),
       purpose: purpose,
       message: message.trim(),
-      lead_source: 'Website'
+      lead_source: 'Website',
+      cf_turnstile_response: turnstileToken,
+      company_website: honeypot,
+      form_started_at: formStartedAtRef.current,
     };
 
     try {
@@ -84,8 +166,18 @@ export default function ContactSection() {
       setSubmitted(true);
     } catch (err) {
       console.error('Contact submission error:', err);
+      setTurnstileToken('');
+      if (window.turnstile && turnstileWidgetIdRef.current !== null) {
+        try {
+          window.turnstile.reset(turnstileWidgetIdRef.current);
+        } catch {
+          // ignore reset error
+        }
+      }
       setErrorMessage(
-        'Unable to send inquiry automatically at this moment. Please call or text (801) 860-1052 directly, or email hello@lokeshchanana.com.'
+        err?.message && err.message.toLowerCase().includes('verification')
+          ? err.message
+          : 'Unable to send inquiry automatically at this moment. Please call or text (801) 860-1052 directly, or email hello@lokeshchanana.com.'
       );
     } finally {
       setIsSubmitting(false);
@@ -98,6 +190,10 @@ export default function ContactSection() {
     setEmail('');
     setPurpose(CONTACT_PURPOSES[0].value);
     setMessage('');
+    setHoneypot('');
+    setTurnstileToken('');
+    setTurnstileError('');
+    formStartedAtRef.current = Date.now();
     setSubmitted(false);
     setSubmittedData(null);
     setErrorMessage('');
@@ -322,6 +418,31 @@ export default function ContactSection() {
                     placeholder="Tell Loki about your timeline, ideal neighborhood, property goals, or questions..."
                     className="w-full bg-ivory dark:bg-charcoal border-b border-silver/50 dark:border-silver/30 px-0 py-2 text-charcoal dark:text-silver focus:outline-none focus:border-charcoal dark:focus:border-silver text-sm font-sans placeholder:text-silver-dark/60 transition-colors resize-none"
                   ></textarea>
+                </div>
+
+                {/* Honeypot field (hidden from humans, catches automated form-fillers) */}
+                <div
+                  aria-hidden="true"
+                  style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden', opacity: 0 }}
+                >
+                  <label htmlFor="contact-company-website">Company Website</label>
+                  <input
+                    id="contact-company-website"
+                    type="text"
+                    name="company_website"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                  />
+                </div>
+
+                {/* Cloudflare Turnstile Widget */}
+                <div className="pt-2">
+                  <div ref={turnstileContainerRef} />
+                  {turnstileError && (
+                    <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{turnstileError}</p>
+                  )}
                 </div>
 
                 <button

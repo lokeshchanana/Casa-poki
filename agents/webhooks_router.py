@@ -40,8 +40,102 @@ SMSGATE_LOGIN = os.environ.get("SMSGATE_LOGIN", "")
 SMSGATE_PASSWORD = os.environ.get("SMSGATE_PASSWORD", "")
 SMSGATE_SIM_SLOT = int(os.environ.get("SMSGATE_SIM_SLOT", "0"))
 GOOGLE_OAUTH_PATH = os.environ.get("GOOGLE_OAUTH_PATH", "/tank/agents/google_oauth.json")
+TURNSTILE_SECRET = os.environ.get("TURNSTILE_SECRET", "").strip()
+TURNSTILE_EXPECTED_ACTION = "website-contact"
+TURNSTILE_ALLOWED_HOSTNAMES = {
+    "lokeshchanana.com",
+    "www.lokeshchanana.com",
+    "dev.lokeshchanana.com",
+    "localhost",
+    "127.0.0.1",
+}
+
+_WEB_CONTACT_RATE_BUCKETS: Dict[str, List[float]] = {}
+_SPAM_EMAIL_DOMAIN_RE = re.compile(r"^team\.[a-z0-9-]+\.co$", re.I)
+_SPAM_MESSAGE_PHRASES = (
+    "family office",
+    "backs real estate agents",
+    "backing of real estate agents",
+    "opening up some of their regulations",
+    "are you guys still listing homes",
+    "new york savings, nyc",
+)
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+
+def _extract_client_ip(request: Request) -> str:
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf_ip:
+        return cf_ip
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()
+    return (request.client.host if request.client else "") or "unknown"
+
+
+def _check_web_contact_rate_limit(client_ip: str, limit: int = 5, window_sec: int = 3600) -> bool:
+    now = time.time()
+    bucket = [ts for ts in _WEB_CONTACT_RATE_BUCKETS.get(client_ip, []) if now - ts < window_sec]
+    if len(bucket) >= limit:
+        _WEB_CONTACT_RATE_BUCKETS[client_ip] = bucket
+        return False
+    bucket.append(now)
+    _WEB_CONTACT_RATE_BUCKETS[client_ip] = bucket
+    return True
+
+
+async def _verify_turnstile_token(token: str, client_ip: str) -> Dict[str, Any]:
+    if not TURNSTILE_SECRET or TURNSTILE_SECRET == "your_cloudflare_turnstile_secret_here":
+        return {"ok": False, "reason": "turnstile_secret_not_configured"}
+    if not isinstance(token, str) or not token or len(token) > 2048:
+        return {"ok": False, "reason": "missing_or_invalid_token"}
+
+    form_data = {"secret": TURNSTILE_SECRET, "response": token}
+    if client_ip and client_ip != "unknown":
+        form_data["remoteip"] = client_ip
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                data=form_data,
+            )
+            if resp.status_code != 200:
+                return {"ok": False, "reason": f"siteverify_http_{resp.status_code}"}
+            data = resp.json()
+    except Exception as exc:
+        logger.warning("Turnstile siteverify error: %s", exc)
+        return {"ok": False, "reason": "siteverify_network_error"}
+
+    if not data.get("success"):
+        return {"ok": False, "reason": f"siteverify_rejected:{data.get('error-codes', [])}"}
+    if data.get("action") != TURNSTILE_EXPECTED_ACTION:
+        return {"ok": False, "reason": f"action_mismatch:{data.get('action')}"}
+    if data.get("hostname") not in TURNSTILE_ALLOWED_HOSTNAMES:
+        return {"ok": False, "reason": f"hostname_mismatch:{data.get('hostname')}"}
+    return {"ok": True}
+
+
+def _detect_website_spam(email: str, message: str, honeypot: str, form_started_at: Any) -> Optional[str]:
+    if honeypot:
+        return "honeypot_filled"
+    if form_started_at is not None:
+        try:
+            elapsed_ms = (time.time() * 1000.0) - float(form_started_at)
+            if 0 <= elapsed_ms < 2000:
+                return "submitted_too_fast"
+        except (TypeError, ValueError):
+            pass
+    if email and "@" in email:
+        domain = email.split("@", 1)[1].strip().lower()
+        if _SPAM_EMAIL_DOMAIN_RE.match(domain):
+            return f"burner_outreach_domain:{domain}"
+    msg_lower = (message or "").lower()
+    for phrase in _SPAM_MESSAGE_PHRASES:
+        if phrase in msg_lower:
+            return f"b2b_pitch_spam:{phrase}"
+    return None
 
 
 def _normalize_phone(num: Any) -> str:
@@ -417,9 +511,96 @@ async def website_contact_webhook(request: Request) -> Dict[str, Any]:
     email = (payload.get("email") or payload.get("Email") or "").strip().lower()
     purpose = (payload.get("purpose") or payload.get("subject") or payload.get("Purpose") or "General Inquiry").strip()
     message = (payload.get("message") or payload.get("comments") or payload.get("inquiry") or "").strip()
+    honeypot = (payload.get("company_website") or "").strip()
+    form_started_at = payload.get("form_started_at")
+    turnstile_token = (payload.get("cf_turnstile_response") or payload.get("cf-turnstile-response") or "").strip()
+    client_ip = _extract_client_ip(request)
 
     if not name and not email and not phone:
         return {"success": False, "message": "Name, email, or phone is required."}
+
+    # 1. Honeypot & timing trap (silent drop so bots do not adapt)
+    if honeypot or (
+        form_started_at is not None
+        and _detect_website_spam("", "", honeypot, form_started_at) in ("honeypot_filled", "submitted_too_fast")
+    ):
+        reason = "honeypot_filled" if honeypot else "submitted_too_fast"
+        log_request_flow(
+            flow_id=f"web_spam_{int(time.time() * 1000)}",
+            source="Website Contact Form",
+            title=f"Blocked Bot Inquiry: {name or email or client_ip} ({reason})",
+            status="spam_blocked",
+            agents_involved=["Audrey Chen"],
+            steps=[{"step": "Bot Trap", "agent": "Audrey Chen", "action": f"Blocked ({reason})", "status": "blocked"}],
+            payload_preview={"name": name, "email": email, "ip": client_ip, "reason": reason},
+            result_summary=f"Silently dropped bot submission ({reason}).",
+            duration_ms=int((time.time() - start_ts) * 1000),
+            category="crm",
+        )
+        return {
+            "success": True,
+            "message": f"Thank you, {name or 'Valued Client'}! Your inquiry has been received.",
+        }
+
+    # 2. Per-IP rate limiting
+    if not _check_web_contact_rate_limit(client_ip):
+        log_request_flow(
+            flow_id=f"web_ratelimit_{int(time.time() * 1000)}",
+            source="Website Contact Form",
+            title=f"Rate-Limited Inquiry: {client_ip}",
+            status="spam_blocked",
+            agents_involved=["Audrey Chen"],
+            steps=[{"step": "Rate Limit", "agent": "Audrey Chen", "action": f"Exceeded 5/hr from {client_ip}", "status": "blocked"}],
+            payload_preview={"name": name, "email": email, "ip": client_ip},
+            result_summary="Rate limit exceeded.",
+            duration_ms=int((time.time() - start_ts) * 1000),
+            category="crm",
+        )
+        return {
+            "success": False,
+            "message": "Too many inquiries submitted recently. Please call or text (801) 860-1052 directly.",
+        }
+
+    # 3. Cloudflare Turnstile server-side verification (fail closed)
+    ts_res = await _verify_turnstile_token(turnstile_token, client_ip)
+    if not ts_res.get("ok"):
+        reason = ts_res.get("reason", "turnstile_failed")
+        log_request_flow(
+            flow_id=f"web_turnstile_{int(time.time() * 1000)}",
+            source="Website Contact Form",
+            title=f"Turnstile Failed: {name or email or client_ip}",
+            status="spam_blocked",
+            agents_involved=["Audrey Chen"],
+            steps=[{"step": "Turnstile Verify", "agent": "Audrey Chen", "action": f"Rejected ({reason})", "status": "blocked"}],
+            payload_preview={"name": name, "email": email, "ip": client_ip, "reason": reason},
+            result_summary=f"Turnstile verification failed ({reason}).",
+            duration_ms=int((time.time() - start_ts) * 1000),
+            category="crm",
+        )
+        return {
+            "success": False,
+            "message": "Security verification failed. Please refresh the page and try again.",
+        }
+
+    # 4. B2B cold-pitch / burner-domain screening (quarantine before CRM/SMS/Brevo)
+    spam_reason = _detect_website_spam(email, message, "", None)
+    if spam_reason:
+        log_request_flow(
+            flow_id=f"web_spam_{int(time.time() * 1000)}",
+            source="Website Contact Form",
+            title=f"Quarantined Spam Inquiry: {name or email} ({spam_reason})",
+            status="spam_blocked",
+            agents_involved=["Audrey Chen"],
+            steps=[{"step": "Spam Screening", "agent": "Audrey Chen", "action": f"Quarantined ({spam_reason})", "status": "blocked"}],
+            payload_preview={"name": name, "email": email, "purpose": purpose, "ip": client_ip, "reason": spam_reason},
+            result_summary=f"Quarantined spam submission ({spam_reason}).",
+            duration_ms=int((time.time() - start_ts) * 1000),
+            category="crm",
+        )
+        return {
+            "success": True,
+            "message": f"Thank you, {name or 'Valued Client'}! Your inquiry has been received.",
+        }
 
     parts = (name or "Website Visitor").split()
     first_name = parts[0] or "Website"
