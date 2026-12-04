@@ -338,18 +338,28 @@ async def render_bespoke_creative_html(
         else "Keep top clean with `@lokeshchanana_re` (no heavy letterhead logo box). Place a subtle, refined footer line with source credit (if provided) and `Lokesh Chanana (Loki) • Real Broker LLC`."
     )
 
-    points_txt = "\n".join(f"- {p}" for p in key_points[:2]) if key_points else "- Keep layout airy with generous breathing room."
+    points_txt = "\n".join(f"- {p}" for p in key_points[: (1 if is_twitter else 2)]) if key_points else "- Keep layout airy with generous breathing room."
     source_rule = f"Verified Source Credit to display subtly: `Source: {source_note}`" if source_note else "No external source needed (engagement/humor post)."
 
-    prompt = f"""You are Leo Bennett, award-winning Editorial Visual Designer for Lokesh Chanana Real Estate (Greater Seattle / Puget Sound, WA).
-Create a ONE-OF-A-KIND, visually striking HTML+CSS+inline-SVG social media artwork rendered at EXACTLY {width}x{height}px.
-
-MOBILE-FIRST INSTAGRAM READABILITY RULES (CRITICAL — NEVER VIOLATE):
+    readability_rules = (
+        f"""MOBILE-FIRST X/TWITTER READABILITY RULES ({width}x{height} 16:9 — CRITICAL):
+- 16:9 LANDSCAPE DENSITY CAP: A 1200x675 card shrinks to ~360px wide on phones. Show ONE clear focal point: either (A) 1 bold headline + 1 clean hero stat/chart, OR (B) 1 bold headline + 1 short punchline (<=15 words). NEVER cram multiple bullet lists, 3 stat pills, AND a chart onto one 16:9 card, and NEVER repeat the same stat twice!
+- SAFE ZONES: Keep at least `64px` outer padding on ALL 4 sides.
+- MINIMUM FONT SIZES: Main Headline MUST be `>=52px` (54-64px ideal). Any supporting text or chart labels MUST be `>=28px` (28-34px ideal). Use Bold/SemiBold weights so text stays crisp under X's image compression (no thin/light fonts).
+- HIGH CONTRAST & 2 FONTS MAX: Use ONLY `'Playfair Display'` (headlines) + `'Plus Jakarta Sans'` (body) with stark contrast suitable for both X Dark Mode and Light Mode."""
+        if is_twitter
+        else f"""MOBILE-FIRST INSTAGRAM READABILITY RULES ({width}x{height} 4:5 — CRITICAL):
 - 3-SECOND RULE: People scan on phones in <3 seconds. NEVER build a cramped desktop broadsheet or multi-column wall of text!
 - SAFE ZONES: Keep at least `80px` outer padding on ALL 4 sides so Instagram UI overlays never clip text.
 - MINIMUM FONT SIZES: Main Headline MUST be `>=60px` (64-78px ideal). Supporting/body text MUST be `>=34px` (36-42px ideal). Never use tiny `14px-22px` paragraphs!
 - DENSITY CAP: Show AT MOST 1-2 short, scannable beats (10-18 words each) OR 1 hero stat/callout. NEVER repeat the same stat multiple times on the same image.
-- HIGH CONTRAST & 2 FONTS MAX: Use ONLY `'Playfair Display'` (headlines) + `'Plus Jakarta Sans'` (body). Text over photos MUST sit on a dark scrim (`rgba(16,27,36,0.75)`) or solid high-contrast block.
+- HIGH CONTRAST & 2 FONTS MAX: Use ONLY `'Playfair Display'` (headlines) + `'Plus Jakarta Sans'` (body). Text over photos MUST sit on a dark scrim (`rgba(16,27,36,0.75)`) or solid high-contrast block."""
+    )
+
+    prompt = f"""You are Leo Bennett, award-winning Editorial Visual Designer for Lokesh Chanana Real Estate (Greater Seattle / Puget Sound, WA).
+Create a ONE-OF-A-KIND, visually striking HTML+CSS+inline-SVG social media artwork rendered at EXACTLY {width}x{height}px.
+
+{readability_rules}
 
 ANTI-MONOTONY & QUALITY RULES:
 - DO NOT make it look like a boring flashcard, generic Canva box, or PowerPoint slide!
