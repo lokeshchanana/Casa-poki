@@ -141,7 +141,7 @@ export default function ContactSection() {
     };
 
     try {
-      const response = await fetch('https://agents.lokeshchanana.com/webhook/website-contact', {
+      const response = await fetch('/api/contact', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
