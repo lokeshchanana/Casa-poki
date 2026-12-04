@@ -338,17 +338,23 @@ async def render_bespoke_creative_html(
         else "Keep top clean with `@lokeshchanana_re` (no heavy letterhead logo box). Place a subtle, refined footer line with source credit (if provided) and `Lokesh Chanana (Loki) • Real Broker LLC`."
     )
 
-    points_txt = "\n".join(f"- {p}" for p in key_points[:4]) if key_points else "- Keep layout airy with generous breathing room."
+    points_txt = "\n".join(f"- {p}" for p in key_points[:2]) if key_points else "- Keep layout airy with generous breathing room."
     source_rule = f"Verified Source Credit to display subtly: `Source: {source_note}`" if source_note else "No external source needed (engagement/humor post)."
 
     prompt = f"""You are Leo Bennett, award-winning Editorial Visual Designer for Lokesh Chanana Real Estate (Greater Seattle / Puget Sound, WA).
 Create a ONE-OF-A-KIND, visually striking HTML+CSS+inline-SVG social media artwork rendered at EXACTLY {width}x{height}px.
 
+MOBILE-FIRST INSTAGRAM READABILITY RULES (CRITICAL — NEVER VIOLATE):
+- 3-SECOND RULE: People scan on phones in <3 seconds. NEVER build a cramped desktop broadsheet or multi-column wall of text!
+- SAFE ZONES: Keep at least `80px` outer padding on ALL 4 sides so Instagram UI overlays never clip text.
+- MINIMUM FONT SIZES: Main Headline MUST be `>=60px` (64-78px ideal). Supporting/body text MUST be `>=34px` (36-42px ideal). Never use tiny `14px-22px` paragraphs!
+- DENSITY CAP: Show AT MOST 1-2 short, scannable beats (10-18 words each) OR 1 hero stat/callout. NEVER repeat the same stat multiple times on the same image.
+- HIGH CONTRAST & 2 FONTS MAX: Use ONLY `'Playfair Display'` (headlines) + `'Plus Jakarta Sans'` (body). Text over photos MUST sit on a dark scrim (`rgba(16,27,36,0.75)`) or solid high-contrast block.
+
 ANTI-MONOTONY & QUALITY RULES:
 - DO NOT make it look like a boring flashcard, generic Canva box, or PowerPoint slide!
-- Think Architectural Digest, New York Times Graphics, Kinfolk, or New Yorker editorial design.
 - NO fake UI buttons (NEVER draw fake "Save & Send" or "Comment GUIDE" buttons!).
-- Ensure generous whitespace, bold typographic hierarchy (`'Playfair Display'` serif + `'Plus Jakarta Sans'` sans-serif are pre-loaded), ZERO clipped text, and ZERO overlapping text.
+- ZERO clipped text, ZERO overlapping text, and generous whitespace.
 - Use ONLY inline CSS & inline `<svg>` (NO external URLs, NO `<script>`, NO Google Fonts `<link>`).
 - Use `{{VISUAL_URI}}` for the main visual (if instructed) and `{{PROFILE_URI}}` optionally for a tiny circular avatar badge.
 
@@ -676,7 +682,7 @@ async def render_viral_carousel_html(
         cover_ink, cover_muted = st["ink"], st["muted"]
 
     docs.append(f"""{_base_head(W, H)}
-    <body style="position:relative;color:{cover_ink};display:flex;flex-direction:column;justify-content:space-between;padding:64px;">
+    <body style="position:relative;color:{cover_ink};display:flex;flex-direction:column;justify-content:space-between;padding:84px;">
       {cover_visual}
       <div style="position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;">
         <div style="background:rgba(16,27,36,0.58);backdrop-filter:blur(8px);padding:11px 22px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);font-size:19px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:{st['accent']};">
@@ -716,7 +722,7 @@ async def render_viral_carousel_html(
             if takeaway else ""
         )
         docs.append(f"""{_base_head(W, H)}
-        <body style="background:{light_bg};color:#16202A;display:flex;flex-direction:column;justify-content:space-between;padding:72px;">
+        <body style="background:{light_bg};color:#16202A;display:flex;flex-direction:column;justify-content:space-between;padding:84px;">
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
               <span style="font-size:18px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:{st['accent2']};">{_esc(kicker)}</span>
@@ -733,7 +739,7 @@ async def render_viral_carousel_html(
             <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:58px;line-height:1.1;font-weight:700;color:#102A43;margin-bottom:28px;">
               {_esc(sl.get('title', ''))}
             </h2>
-            <p style="font-size:34px;line-height:1.46;color:#334E68;font-weight:400;">
+            <p style="font-size:38px;line-height:1.42;color:#334E68;font-weight:400;">
               {_esc(sl.get('body', ''))}
             </p>
             {takeaway_html}
@@ -741,7 +747,7 @@ async def render_viral_carousel_html(
 
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:19px;color:#627D98;font-weight:600;border-top:1px solid #E2DDD4;padding-top:20px;">
             <span>@lokeshchanana_re</span>
-            <span>{f'Source: {_esc(source_note)}' if source_note else 'Next →'}</span>
+            <span>{f'Source: {_esc(source_note)}' if source_note else f'{step_num:02d} / {total:02d}'}</span>
           </div>
         </body></html>""")
 
@@ -754,7 +760,7 @@ async def render_viral_carousel_html(
     src_html = f'<div style="font-size:18px;color:{cover_muted};margin-top:22px;">Source: {_esc(source_note)}</div>' if source_note else ""
 
     docs.append(f"""{_base_head(W, H)}
-    <body style="background:{st['bg']};color:{st['ink']};display:flex;flex-direction:column;justify-content:space-between;padding:68px;">
+    <body style="background:{st['bg']};color:{st['ink']};display:flex;flex-direction:column;justify-content:space-between;padding:84px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <span style="font-size:18px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:{st['accent']};">{_esc(kicker)}</span>
         <span style="font-size:20px;font-weight:700;color:{st['muted']};">{total:02d} / {total:02d}</span>

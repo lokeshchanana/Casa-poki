@@ -327,9 +327,11 @@ def _build_maya_prompt(
         ])
     elif platform.startswith("instagram") or platform == "market_infographic":
         channel_rules.extend([
-            "- INSTAGRAM BEST PRACTICES:",
-            "  * Write a warm, sharp Greater Seattle / Western WA caption with a strong opening line before the 125-char 'more' fold.",
-            "  * Keep carousels compact: 2 to 3 crisp interior slides (`slides` array, max 26 words per slide) — NEVER bloated PPT decks.",
+            "- INSTAGRAM MOBILE-FIRST READABILITY & CAROUSEL BEST PRACTICES:",
+            "  * HOOK & CAPTION: Open `caption` with a 5-10 word curiosity/value hook BEFORE the 125-char 'see more' fold using natural searchable WA keywords (e.g., King County, Seattle, mortgage rates). Avoid filler openings.",
+            "  * HEADLINE: Keep the visual `headline` <= 8 words (scannable in <3 seconds on a phone).",
+            "  * ONE IDEA PER SLIDE: For carousels (`instagram_carousel`), use 2 to 3 crisp interior slides (`slides` array, <= 20 words / 3-4 short lines per slide, NEVER repeat the same stat twice). For single-image posts (`instagram_post`), limit `bullets` to AT MOST 2 short points (<= 14 words each) so the graphic never turns into a cramped wall of text!",
+            "  * CTA: Close with 1 clear conversational action (e.g., asking readers to save for later or share with a partner; no fake download promises).",
             "  * End caption cleanly with 'Lokesh Chanana (Loki) | Real Broker LLC'.",
             "  * Hashtags: 3 to 5 localized Washington tags MAX (official IG limit is 5!).",
             "  * If citing market news, credit the exact source publication & date in BOTH the caption and visual subheadline/source.",
