@@ -13,7 +13,8 @@ Unites:
 import json
 import os
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 import google_photos_picker
 import postiz_client
@@ -285,11 +286,10 @@ def pick_visual_asset_v2(
         if specific and specific.get("approval_status") != "REJECTED" and os.path.exists(specific["file_path"]):
             return {"primary": specific["file_path"], "asset_ids": [specific["id"]]}
 
-    # Treat MASTER and APPROVED equally in rotation tier so all 12 approved poses rotate by least usage_count!
-    tier = {"MASTER": 0, "APPROVED": 0, "PENDING_REVIEW": 1}
+    # All non-REJECTED avatars are pre-approved and rotate equally by least usage_count
     avatars = sorted(
         [a for a in assets if a["asset_type"] == "avatar" and a.get("approval_status") != "REJECTED" and os.path.exists(a["file_path"])],
-        key=lambda x: (tier.get(x.get("approval_status", "PENDING_REVIEW"), 2), x.get("usage_count", 0), x.get("id", "")),
+        key=lambda x: (x.get("usage_count", 0), x.get("id", "")),
     )
     photos = sorted(
         [a for a in assets if a["asset_type"] == "photo" and a.get("approval_status") != "REJECTED" and os.path.exists(a["file_path"])],
@@ -327,13 +327,160 @@ def pick_visual_asset_v2(
     return {"primary": primary, "asset_ids": chosen_ids}
 
 
+PT_TZ = ZoneInfo("America/Los_Angeles")
+IG_PLATFORMS = {"instagram_post", "instagram_carousel", "instagram_story", "market_infographic"}
+
+
+def _parse_iso_pt(ts: Optional[str]) -> Optional[datetime]:
+    if not ts or not isinstance(ts, str):
+        return None
+    try:
+        clean = ts.strip().replace("Z", "+00:00")
+        dt = datetime.fromisoformat(clean)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=PT_TZ)
+        return dt.astimezone(PT_TZ)
+    except Exception:
+        return None
+
+
+def _is_same_channel_group(p1: str, p2: str) -> bool:
+    if p1 in IG_PLATFORMS and p2 in IG_PLATFORMS:
+        return True
+    return p1 == p2
+
+
+async def _collect_occupied_slots(platform: str) -> List[Tuple[datetime, str]]:
+    """Collect scheduled/published timestamps from both local social_db and live Postiz."""
+    occupied: List[Tuple[datetime, str]] = []
+    active_statuses = {"SCHEDULED_POSTIZ", "APPROVED", "PUBLISHED", "EXPORTED_GDRIVE_GBP"}
+    for p in social_db.list_social_posts(limit=200):
+        if p.get("status") not in active_statuses:
+            continue
+        p_plat = (p.get("platform") or "").lower()
+        if not _is_same_channel_group(platform, p_plat):
+            continue
+        dt = _parse_iso_pt(p.get("scheduled_for") or p.get("published_at"))
+        if dt:
+            occupied.append((dt, p.get("id", "local")))
+
+    if postiz_client.is_configured():
+        try:
+            res = await postiz_client.get_analytics(days=30)
+            if res.get("ok"):
+                for item in res.get("items", []):
+                    prov = (item.get("provider") or item.get("integration", {}).get("providerIdentifier") or "").lower()
+                    mapped_plat = "twitter" if prov in ("x", "twitter") else ("instagram_post" if "insta" in prov else prov)
+                    if mapped_plat and not _is_same_channel_group(platform, mapped_plat):
+                        continue
+                    dt = _parse_iso_pt(item.get("publishDate") or item.get("date") or item.get("scheduledAt"))
+                    if dt:
+                        occupied.append((dt, f"postiz_{item.get('id', '')}"))
+        except Exception:
+            pass
+    return occupied
+
+
+async def suggest_cadence_slot(post_id: str) -> Dict[str, Any]:
+    """
+    Priya Nair (Cadence & Ops): Inspects already-posted and scheduled posts in social_db & Postiz,
+    respects weekly IG budget (leaving room for manual House Tour videos) and X >=75m spacing,
+    and recommends the next optimal future Pacific Time slot.
+    """
+    post = social_db.get_social_post(post_id)
+    if not post:
+        return {"ok": False, "error": f"Post {post_id} not found"}
+
+    platform = (post.get("platform") or "instagram_post").lower()
+    now_pt = datetime.now(PT_TZ).replace(second=0, microsecond=0)
+    min_future = now_pt + timedelta(minutes=15)
+    occupied = await _collect_occupied_slots(platform)
+    occupied_dts = sorted([dt for dt, _ in occupied])
+
+    if platform == "twitter":
+        # Space >= 75 mins from now and from any existing X post, within 07:30 - 20:00 PT
+        cand = max(min_future, now_pt + timedelta(minutes=30))
+        for _ in range(96):
+            if cand.hour < 7 or (cand.hour == 7 and cand.minute < 30):
+                cand = cand.replace(hour=8, minute=30)
+            elif cand.hour >= 20:
+                cand = (cand + timedelta(days=1)).replace(hour=8, minute=30)
+            conflict = any(abs((cand - dt).total_seconds()) < 75 * 60 for dt in occupied_dts)
+            if not conflict:
+                break
+            cand += timedelta(minutes=75)
+        recent_count = sum(1 for dt in occupied_dts if dt.date() == cand.date())
+        rationale = (
+            f"Spaced >=75 min from {recent_count} existing X post(s) on {cand.strftime('%b %d')} "
+            f"within active PNW hours (7:30 AM–8:00 PM PT)."
+        )
+    elif platform in IG_PLATFORMS:
+        # 2-3 IG posts/week target; reserve room for 1-2 manual House Tour videos by capping AI-scheduled IG at 2/week
+        # Optimal IG windows: Mon 11:00, Wed 17:00, Fri 12:00, Sat 11:00, Tue 11:30, Thu 17:30 PT
+        window_by_wd = {0: (11, 0), 1: (11, 30), 2: (17, 0), 3: (17, 30), 4: (12, 0), 5: (11, 0), 6: (11, 0)}
+        cand_slot = None
+        week_count_at_cand = 0
+        for day_offset in range(0, 28):
+            d = (now_pt + timedelta(days=day_offset)).date()
+            hh, mm = window_by_wd[d.weekday()]
+            cand = datetime(d.year, d.month, d.day, hh, mm, tzinfo=PT_TZ)
+            if cand < min_future:
+                continue
+            iso_year, iso_week, _ = cand.isocalendar()
+            week_posts = [dt for dt in occupied_dts if dt.isocalendar()[:2] == (iso_year, iso_week)]
+            if len(week_posts) >= 2:
+                continue
+            too_close = any(abs((cand - dt).total_seconds()) < 22 * 3600 for dt in occupied_dts)
+            if too_close:
+                continue
+            cand_slot = cand
+            week_count_at_cand = len(week_posts)
+            break
+        if cand_slot is None:
+            cand_slot = (now_pt + timedelta(days=7)).replace(hour=11, minute=0)
+        cand = cand_slot
+        rationale = (
+            f"{week_count_at_cand} IG post(s) already scheduled/posted in that week "
+            f"(leaving room for your 1–2 House Tour videos). Next open optimal window: {cand.strftime('%a %b %d at %I:%M %p %Z')}."
+        )
+    elif platform == "gbp_post":
+        cand = (now_pt + timedelta(days=1)).replace(hour=9, minute=0)
+        for day_offset in range(0, 14):
+            d = (now_pt + timedelta(days=day_offset)).date()
+            c = datetime(d.year, d.month, d.day, 9, 0, tzinfo=PT_TZ)
+            if c >= min_future and not any(abs((c - dt).total_seconds()) < 40 * 3600 for dt in occupied_dts):
+                cand = c
+                break
+        rationale = f"Next open GBP local update window spaced >=40h from prior GBP posts."
+    else:
+        cand = (now_pt + timedelta(days=1)).replace(hour=10, minute=0)
+        for day_offset in range(0, 14):
+            d = (now_pt + timedelta(days=day_offset)).date()
+            c = datetime(d.year, d.month, d.day, 10, 0, tzinfo=PT_TZ)
+            if c >= min_future and not any(abs((c - dt).total_seconds()) < 22 * 3600 for dt in occupied_dts):
+                cand = c
+                break
+        rationale = f"Next open {platform} window spaced >=22h from prior scheduled posts."
+
+    return {
+        "ok": True,
+        "post_id": post_id,
+        "platform": platform,
+        "suggested_for": cand.isoformat(),
+        "display_time": cand.strftime("%a, %b %d at %I:%M %p %Z"),
+        "occupied_slots_checked": len(occupied_dts),
+        "rationale": rationale,
+        "agent": "Priya Nair (Cadence & Ops)",
+    }
+
+
 def _next_recommended_slot(platform: str) -> str:
     rules = social_db.list_cadence_rules()
     match = next((r for r in rules if r["platform"] == platform), None)
-    now_local = datetime.utcnow() - timedelta(hours=8)
+    now_local = datetime.now(PT_TZ)
     if platform == "twitter":
         target = (now_local + timedelta(minutes=30)).replace(second=0, microsecond=0)
-        return target.isoformat() + "-08:00"
+        return target.isoformat()
     target = (now_local + timedelta(days=1)).replace(hour=11, minute=0, second=0, microsecond=0)
     if match:
         try:
@@ -341,7 +488,7 @@ def _next_recommended_slot(platform: str) -> str:
             target = target.replace(hour=hh, minute=mm)
         except Exception:
             pass
-    return target.isoformat() + "-08:00"
+    return target.isoformat()
 
 
 async def sync_analytics_and_reels() -> Dict[str, Any]:
@@ -426,7 +573,11 @@ async def approve_and_schedule_post(
 
     orig_caption = post.get("caption", "")
     caption = edited_caption if edited_caption is not None else orig_caption
-    sched = scheduled_for or post.get("scheduled_for") or _next_recommended_slot(post["platform"])
+    sched = scheduled_for or post.get("scheduled_for")
+    sched_dt = _parse_iso_pt(sched)
+    if not sched_dt or sched_dt < datetime.now(PT_TZ) + timedelta(minutes=2):
+        slot_res = await suggest_cadence_slot(post_id)
+        sched = slot_res.get("suggested_for") or _next_recommended_slot(post["platform"])
 
     if edited_caption is not None and edited_caption.strip() != orig_caption.strip():
         social_db.update_social_post(post_id, caption=caption, scheduled_for=sched)

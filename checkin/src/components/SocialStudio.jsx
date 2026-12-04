@@ -99,6 +99,7 @@ export default function SocialStudio() {
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectReason, setRejectReason] = useState('too_generic');
   const [rejectNote, setRejectNote] = useState('');
+  const [slotSuggestions, setSlotSuggestions] = useState({});
   const [toast, setToast] = useState(null);
 
   // Add RSS Feed form
@@ -310,7 +311,26 @@ export default function SocialStudio() {
     }
   };
 
-  const handleApprove = async (post) => {
+  const handleSuggestSlot = async (post) => {
+    setBusyId(post.id);
+    try {
+      const res = await fetch(`/api/manager/social/posts/${post.id}/suggest-slot`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setSlotSuggestions((prev) => ({ ...prev, [post.id]: data }));
+      } else {
+        showToast(data.detail || data.error || 'Could not compute cadence slot', 'err');
+      }
+    } catch {
+      showToast('Failed to reach cadence agent', 'err');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleApprove = async (post, overrideScheduledFor = null) => {
     setBusyId(post.id);
     try {
       const edited = editingCaptions[post.id];
@@ -318,12 +338,17 @@ export default function SocialStudio() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scheduled_for: post.scheduled_for,
+          scheduled_for: overrideScheduledFor || post.scheduled_for,
           edited_caption: edited !== undefined ? edited : null,
         }),
       });
       const data = await res.json();
       if (data.ok) {
+        setSlotSuggestions((prev) => {
+          const next = { ...prev };
+          delete next[post.id];
+          return next;
+        });
         if (data.dispatched_to === 'gdrive_gbp') {
           showToast('GBP post exported to Google Drive ("GBP posts by Agents") for Gemini Web!');
         } else if (data.dispatched_to === 'postiz') {
@@ -1002,6 +1027,45 @@ export default function SocialStudio() {
                       )}
                     </div>
 
+                    {/* Suggested Cadence Slot Banner */}
+                    {post.status === 'PENDING_APPROVAL' && slotSuggestions[post.id] && (
+                      <div className="mx-4 mb-2 p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                              <CalendarClock className="w-3.5 h-3.5" />
+                              Priya Nair Suggests: {slotSuggestions[post.id].display_time}
+                            </p>
+                            <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-0.5">
+                              {slotSuggestions[post.id].rationale}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            disabled={busyId === post.id}
+                            onClick={() => handleApprove(post, slotSuggestions[post.id].suggested_for)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Schedule at Suggested Time</span>
+                          </button>
+                          <button
+                            onClick={() =>
+                              setSlotSuggestions((prev) => {
+                                const next = { ...prev };
+                                delete next[post.id];
+                                return next;
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold border border-silver/40 hover:bg-neutral-100 dark:hover:bg-charcoal"
+                          >
+                            Keep Pending
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Footer Buttons */}
                     <div className="p-4 border-t border-silver/20 flex flex-wrap gap-2">
                       {post.status === 'PENDING_APPROVAL' ? (
@@ -1014,6 +1078,17 @@ export default function SocialStudio() {
                             {isGbp ? <FolderUp className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
                             <span>{isGbp ? 'Approve & Export GBP' : 'Approve & Schedule'}</span>
                           </button>
+                          {!isGbp && (
+                            <button
+                              disabled={busyId === post.id}
+                              onClick={() => handleSuggestSlot(post)}
+                              title="Ask Priya Nair (Cadence Agent) for the next open future posting slot"
+                              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/30 disabled:opacity-50"
+                            >
+                              <CalendarClock className="w-3.5 h-3.5" />
+                              <span>Suggest Time</span>
+                            </button>
+                          )}
                           <button
                             disabled={busyId === post.id}
                             onClick={() => handleRevise(post.id)}

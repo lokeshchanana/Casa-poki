@@ -277,6 +277,14 @@ async def generate_post(req: GenerateSampleRequest) -> Dict[str, Any]:
     )
 
 
+@router.post("/posts/{post_id}/suggest-slot")
+async def suggest_post_slot(post_id: str) -> Dict[str, Any]:
+    res = await social_tools.suggest_cadence_slot(post_id)
+    if not res.get("ok"):
+        raise HTTPException(status_code=404, detail=res.get("error", "Post not found"))
+    return res
+
+
 @router.post("/posts/{post_id}/approve")
 async def approve_post(post_id: str, req: ApprovePostRequest) -> Dict[str, Any]:
     return await social_tools.approve_and_schedule_post(

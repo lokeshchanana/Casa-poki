@@ -452,7 +452,7 @@ def init_social_db() -> None:
                 pose_or_tags TEXT DEFAULT '',
                 subject_tag TEXT DEFAULT 'loki',
                 source TEXT DEFAULT 'local',
-                approval_status TEXT DEFAULT 'PENDING_REVIEW',
+                approval_status TEXT DEFAULT 'APPROVED',
                 usage_count INTEGER DEFAULT 0,
                 avg_engagement REAL DEFAULT 0.0,
                 created_at TEXT NOT NULL
@@ -566,7 +566,9 @@ def init_social_db() -> None:
         _ensure_column(c, "social_research_briefs", "urgency_score", "REAL DEFAULT 7.5")
         _ensure_column(c, "social_research_briefs", "source_channel", "TEXT DEFAULT 'rss_gatherer'")
         _ensure_column(c, "social_research_briefs", "framework", "TEXT DEFAULT 'Editorial'")
-        _ensure_column(c, "social_media_assets", "approval_status", "TEXT DEFAULT 'PENDING_REVIEW'")
+        _ensure_column(c, "social_media_assets", "approval_status", "TEXT DEFAULT 'APPROVED'")
+        # All avatars are pre-approved unless explicitly rejected by the owner
+        c.execute("UPDATE social_media_assets SET approval_status = 'APPROVED' WHERE asset_type = 'avatar' AND approval_status = 'PENDING_REVIEW'")
         _ensure_column(c, "social_media_assets", "subject_tag", "TEXT DEFAULT 'loki'")
         _ensure_column(c, "social_posts", "archetype", "TEXT DEFAULT 'bespoke_editorial'")
         _ensure_column(c, "social_posts", "gdrive_export_url", "TEXT DEFAULT ''")
