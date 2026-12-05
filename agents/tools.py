@@ -2148,7 +2148,6 @@ async def _direct_enroll_buyer_post_close(args: Dict[str, Any]) -> Dict[str, Any
         return {"ok": False, "tool": "enroll_buyer_post_close", "error": "Client email is required to enroll in post-close smart plan."}
 
     full_name = f"{first_name} {last_name}".strip() or name or "Valued Client"
-    cid = contact_id or email
 
     brevo_sync = await _sync_contact_to_brevo_drip(
         email=email,
@@ -2159,16 +2158,17 @@ async def _direct_enroll_buyer_post_close(args: Dict[str, Any]) -> Dict[str, Any
         is_new_construction=is_new_construction,
     )
 
-    drip_record = state_store.enroll_post_close_drip(
-        contact_id=str(cid),
-        email=email,
-        first_name=first_name,
-        last_name=last_name,
-        property_address=property_address,
-        close_date=close_date,
-        is_new_construction=is_new_construction,
-        deal_id=deal_id,
-    )
+    if not brevo_sync.get("ok"):
+        return {
+            "ok": False,
+            "tool": "enroll_buyer_post_close",
+            "email": email,
+            "brevo_list_id": BREVO_POST_CLOSE_LIST_ID,
+            "error": f"Failed to sync contact to Brevo List #{BREVO_POST_CLOSE_LIST_ID}: {brevo_sync.get('error', 'unknown error')}",
+        }
+
+    # Hosted Brevo Automation ("Buyer Post-Close 1-Year Drip") triggers directly on List #14;
+    # do not queue a duplicate local agent-hub drip in state_store.
 
     if contact_id:
         try:
@@ -2178,6 +2178,7 @@ async def _direct_enroll_buyer_post_close(args: Dict[str, Any]) -> Dict[str, Any
                 f"- **Property:** {property_address or 'N/A'}\n"
                 f"- **New Construction:** {'Yes (11-Month Warranty active)' if is_new_construction else 'No'}\n"
                 f"- **Brevo List:** `Buyer Post-Close Drip` (ID: {BREVO_POST_CLOSE_LIST_ID})\n"
+                f"- **Delivery Engine:** Hosted Brevo Automation (`Buyer Post-Close 1-Year Drip`)\n"
                 f"- **Sequence:** 12 automated homeowner touchpoints across Days 1–360 (Day 280 tax statement skipped per custom branding)."
             )
             note_res = await crm_post("/rest/notes", {"title": "Buyer Post-Close Smart Plan Activated", "body": note_content})
@@ -2198,7 +2199,8 @@ async def _direct_enroll_buyer_post_close(args: Dict[str, Any]) -> Dict[str, Any
         "is_new_construction": is_new_construction,
         "brevo_list_id": BREVO_POST_CLOSE_LIST_ID,
         "brevo_sync_status": brevo_sync.get("ok"),
-        "message": f"Successfully enrolled {full_name} ({email}) into Buyer Post-Close Smart Plan starting from {close_date}.",
+        "mode": "brevo_automation",
+        "message": f"Successfully enrolled {full_name} ({email}) into Brevo List #{BREVO_POST_CLOSE_LIST_ID} (hosted Brevo Automation) starting from {close_date}.",
     }
 
 
