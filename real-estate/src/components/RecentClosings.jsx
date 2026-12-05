@@ -1,0 +1,138 @@
+import React from 'react';
+import { MapPin, Calendar, Bed, Bath, Square, CheckCircle2 } from 'lucide-react';
+
+const RECENT_CLOSINGS = [
+  {
+    id: 'puyallup-2026-12',
+    badge: 'JUST CLOSED • PUYALLUP, WA',
+    title: 'Lexington Hills Woodbridge Residence',
+    neighborhood: 'Puyallup, WA 98371',
+    side: 'Buyer Representation',
+    closedDate: 'December 2026',
+    specs: {
+      beds: '4 Beds',
+      baths: '2.5 Baths',
+      sqft: '2,082 Sq Ft',
+    },
+    highlights: '3-car garage, open-concept main floor, quartz kitchen, and private fenced backyard.',
+    image: '/closings/puyallup-house.jpg',
+    imageAlt: '8610 63rd Ave E single-family home in Lexington Hills Woodbridge, Puyallup, WA',
+  },
+  {
+    id: 'renton-2026-09',
+    badge: 'CLOSED • RENTON, WA',
+    title: 'Liberty Ridge Single-Family Home',
+    neighborhood: 'Renton, WA 98056',
+    side: 'Buyer Representation',
+    closedDate: 'September 2026',
+    price: '$800,000',
+    specs: {
+      beds: '3 Beds',
+      baths: '2.5 Baths',
+      sqft: '2,490 Sq Ft',
+    },
+    highlights: '2-story Quadrant home with versatile loft/flex space, hardwood floors, and 2-car garage.',
+    image: '/closings/renton-sold.jpg',
+    imageAlt: '277 Edmonds Ave SE single-family home in Liberty Ridge, Renton, WA',
+  },
+];
+
+export default function RecentClosings() {
+  return (
+    <section
+      id="closings"
+      className="py-24 bg-ivory dark:bg-charcoal border-b border-silver/20 transition-colors duration-300"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-8">
+          <div className="max-w-2xl">
+            <span className="text-[10px] uppercase tracking-widest text-silver-dark font-bold mb-4 block">
+              Track Record
+            </span>
+            <h2 className="text-3xl md:text-4xl lg:text-5xl font-serif font-bold text-charcoal dark:text-silver leading-tight">
+              Recent Closings
+            </h2>
+          </div>
+          <p className="text-charcoal-light dark:text-silver-dark text-sm max-w-sm">
+            Real Greater Seattle &amp; South Sound buyers guided from first tour to keys in hand.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          {RECENT_CLOSINGS.map((deal) => (
+            <article
+              key={deal.id}
+              className="group bg-white dark:bg-charcoal-dark border border-silver/30 dark:border-silver/20 border-l-4 border-l-charcoal dark:border-l-silver overflow-hidden flex flex-col transition-all duration-300"
+            >
+              <div className="h-64 w-full overflow-hidden relative">
+                <img
+                  src={deal.image}
+                  alt={deal.imageAlt}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+                <div className="absolute top-4 left-4 bg-charcoal/90 dark:bg-charcoal-dark/90 backdrop-blur-sm px-3 py-1.5 border border-silver/20">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-ivory">
+                    {deal.badge}
+                  </span>
+                </div>
+                {deal.price && (
+                  <div className="absolute bottom-4 right-4 bg-white/95 dark:bg-charcoal/95 px-3 py-1 border border-silver/30">
+                    <span className="text-xs font-serif font-bold text-charcoal dark:text-silver">
+                      {deal.price}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-6 sm:p-8 flex-1 flex flex-col">
+                <div className="flex flex-wrap items-center gap-4 text-xs text-silver-dark mb-3">
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {deal.neighborhood}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" />
+                    {deal.closedDate}
+                  </span>
+                </div>
+
+                <h3 className="font-serif font-bold text-2xl text-charcoal dark:text-silver mb-3">
+                  {deal.title}
+                </h3>
+
+                <p className="text-sm text-charcoal-light dark:text-silver-dark leading-relaxed mb-6 flex-1">
+                  {deal.highlights}
+                </p>
+
+                <div className="grid grid-cols-3 gap-3 py-4 border-y border-silver/20 text-xs text-charcoal dark:text-silver mb-5">
+                  <div className="flex items-center gap-1.5">
+                    <Bed className="w-3.5 h-3.5 text-silver-dark" />
+                    <span>{deal.specs.beds}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Bath className="w-3.5 h-3.5 text-silver-dark" />
+                    <span>{deal.specs.baths}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Square className="w-3.5 h-3.5 text-silver-dark" />
+                    <span>{deal.specs.sqft}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] uppercase tracking-widest font-bold text-charcoal dark:text-silver">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {deal.side}
+                  </span>
+                  <span className="text-silver-dark">Real Broker LLC</span>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

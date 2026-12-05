@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import MicroMarkets from './components/MicroMarkets';
+import RecentClosings from './components/RecentClosings';
 import TechnicalEdge from './components/TechnicalEdge';
 import Resources from './components/Resources';
 import ContactSection from './components/ContactSection';
@@ -33,6 +34,7 @@ function Home() {
       <Hero />
       <InstagramReels />
       <MicroMarkets />
+      <RecentClosings />
       <TechnicalEdge />
       <Resources />
       <FAQSection routePath="/" />
