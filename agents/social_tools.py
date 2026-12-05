@@ -367,7 +367,7 @@ async def _collect_occupied_slots(platform: str) -> List[Tuple[datetime, str]]:
                     if state in ("ERROR", "DRAFT"):
                         continue
                     prov = (item.get("provider") or item.get("integration", {}).get("providerIdentifier") or "").lower()
-                    mapped_plat = "twitter" if prov in ("x", "twitter") else ("instagram_post" if "insta" in prov else prov)
+                    mapped_plat = "twitter" if prov == "threads" else ("instagram_post" if "insta" in prov else prov)
                     if mapped_plat and not _is_same_channel_group(platform, mapped_plat):
                         continue
                     dt = _parse_iso_pt(item.get("publishDate") or item.get("date") or item.get("scheduledAt"))
@@ -640,10 +640,13 @@ async def approve_and_schedule_post(
         integrations = integ_resp.get("integrations", []) if integ_resp.get("ok") else []
         target_integ = integration_id
         provider_type = "instagram" if post["platform"] == "market_infographic" else post["platform"].split("_")[0]
+        # X/Twitter is paused; route all short-form "twitter"/"x" posts to Threads
+        if provider_type in ("twitter", "x"):
+            provider_type = "threads"
         if not target_integ and integrations:
             for ig in integrations:
                 ident = (ig.get("identifier") or ig.get("provider") or "").lower()
-                if provider_type in ident or (provider_type == "twitter" and "x" == ident):
+                if provider_type in ident:
                     target_integ = ig.get("id")
                     provider_type = ig.get("identifier") or provider_type
                     break
