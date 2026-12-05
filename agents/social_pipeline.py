@@ -159,14 +159,14 @@ Team members deciding together: Devon Brooks (RSS Content Gatherer), Maya Reyes 
 
 Today's UTC date: {today_str}.
 Current Instagram 7-day post count: {ig_posts_last_7d} (Target cadence: 2–3 IG posts/week; remaining normal slots this week: {ig_remaining}. Exceed 3/week ONLY if a story has importance_score >= 9.0!).
-X / Twitter cadence: FLUID — post as many or as few tweets as genuinely add value (0 if nothing strong; multiple if strong fresh news!).
+Threads cadence (replaces paused X / Twitter): FLUID — post as many or as few short-form updates as genuinely add value (0 if nothing strong; multiple if strong fresh news!).
 
 CHANNEL BEST PRACTICES:
-- X / TWITTER:
+- THREADS (use platform key "twitter" in JSON; X/Twitter is paused and dispatches route to @lokeshchanana_re on Threads):
   * Best for timely market updates, daily mortgage rate shifts, NWMLS stats, county zoning/housing policy, and sharp local reactions.
   * Team chooses `text_only` when a crisp sharp take lands best on its own, OR `visual_image` when a bespoke stat graphic / chart / visual genuinely makes people stop and expand!
   * Cite the source naturally (e.g., "per NWMLS Oct 2026 report", "via Mortgage News Daily", "per Seattle Times").
-  * Max 280 chars, 0–2 hashtags, NO Lokesh/Real Broker signature.
+  * Max 280 chars (concise, punchy), 0–2 hashtags, NO Lokesh/Real Broker signature.
 - INSTAGRAM:
   * Must ALWAYS be visually appealing (NEVER text-only).
   * Best for impactful WA buyer/seller takeaways, county comparisons, NWMLS snapshots, Light Rail/housing changes, and visual explainers worth saving or sharing.

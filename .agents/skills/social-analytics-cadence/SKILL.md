@@ -12,8 +12,8 @@ description: >-
 ## 1. Automated Systemd Schedule (Pacific Time — Zero Auto-Publishing)
 - **Prioritized WA RSS Gather & Editorial Council (`social-rss-gather.timer`, 2× Daily: 8:00 AM PT & 3:30 PM PT):**
   - Polls Priority 1 + Priority 2 WA Real Estate & Mortgage Rate RSS feeds (Priority 3 overflows only if < 5 fresh items).
-  - Editorial Council decides which stories belong on X/Twitter (text vs visual) and/or Instagram (visual-first), respecting IG's 2–3/week budget (exceeded ONLY when `importance_score >= 9.0`).
-  - Multiple X tweets drafted in the same cycle are automatically spaced **≥75 minutes apart** to prevent X's author-diversity reach decay.
+  - Editorial Council decides which stories belong on **Threads** (text vs visual; X/Twitter is paused) and/or Instagram (visual-first), respecting IG's 2–3/week budget (exceeded ONLY when `importance_score >= 9.0`).
+  - Multiple Threads posts drafted in the same cycle are automatically spaced **≥75 minutes apart**.
 - **Instagram Cadence & Sparse Reminder Guard (`social-ig-cadence-check.timer`, Tue & Fri 11:00 AM PT):**
   - Checks rolling 7-day Instagram count (`count_recent_instagram_posts(7)`).
   - If already at target (≥2 on Tue / ≥3 on Fri) -> stays completely quiet.

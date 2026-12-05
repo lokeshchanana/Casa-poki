@@ -18,7 +18,7 @@ No social post enters `PENDING_APPROVAL` without passing ALL four gates:
 - **Hard Block:** Any draft still failing fact verification after 2 revisions is BLOCKED and NEVER shown in Lokesh's Approval Queue.
 
 ## 2. Channel Best Practices & Anti-Slop Linter
-- **X / Twitter:** Hook/claim in first 8 words, topic in first 10 words, ≤280 chars, 0–2 hashtags max, NO Lokesh/Real Broker signature, natural source citation.
-- **Instagram:** Always visually rich (never text-only), 3–5 localized WA hashtags max (IG official limit is 5), `Lokesh Chanana (Loki) | Real Broker LLC` in caption, compact carousels (≤5 slides max, ≤28 words/slide).
+- **Threads (replaces paused X / Twitter):** Hook/claim in first 8 words, topic in first 10 words, ≤280 chars (conversational short-form), 0–2 hashtags max, NO Lokesh/Real Broker signature, natural source citation.
+- **Instagram:** Always visually rich (never text-only; upload as clean baseline PNGs), 3–5 localized WA hashtags max (IG official limit is 5), `Lokesh Chanana (Loki) | Real Broker LLC` in caption, compact carousels (≤5 slides max, ≤28 words/slide).
 - **Zero Fake CTAs / Buttons:** Never promise unbacked downloads (`Comment "GUIDE"/"CHECKLIST"/"MATH"`) or draw fake `"Save & Send to a Friend"` buttons.
 - **Zero AI Slop & Fair Housing:** Reject em dashes (`—`), `"It's not X, it's Y"`, `"No X, no Y, no Z"`, `"delve"`, `"game-changer"`, `"let that sink in"`, `"Agree?"`, emoji-bullet spam, placeholders, and Fair Housing violations.
