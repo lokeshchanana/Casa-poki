@@ -473,11 +473,11 @@ def get_gemini_web_instruction() -> Dict[str, Any]:
         f'Check my Google Drive folder "{folder_name}" (Folder ID: {folder_id}) for any subfolder '
         f"dated within the last 7 days that does NOT yet have a PUBLISHED.txt file.\n"
         f"For the newest unpublished subfolder:\n"
-        f"1. Read GBP_POST_READY.txt and extract the Exact GBP Post Copy, Recommended CTA Button, and CTA Link.\n"
-        f"2. Attach the image file in that same subfolder (gbp_post_image.png or .jpg).\n"
+        f"1. Read GBP_POST_READY.md and extract the Exact GBP Post Copy, Recommended CTA Button, CTA Link, and Public Image URL.\n"
+        f"2. Use the Public Image URL from GBP_POST_READY.md when creating the GBP post.\n"
         f"3. Publish it as an Update post on my Google Business Profile (Lokesh Chanana (Loki) — Real Broker LLC), "
         f"or stage it for my 1-click confirmation.\n"
-        f"4. Summarize what was posted and note the subfolder name."
+        f"4. Create an empty PUBLISHED.txt file in that subfolder so the temporary public image link is automatically revoked, and summarize what was posted."
     )
     return {
         "ok": True,
@@ -589,6 +589,19 @@ SEO_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
             "parameters": {"type": "object", "properties": {}},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "seo_cleanup_gbp_public_assets",
+            "description": "Revoke temporary public Drive permissions on gbp_post_image.png for any GBP subfolder that has PUBLISHED.txt or is older than max_age_hours.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "max_age_hours": {"type": "integer", "description": "Fallback TTL in hours (default 72)."},
+                },
+            },
+        },
+    },
 ]
 
 
@@ -627,4 +640,8 @@ async def execute_seo_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         )
     if name == "seo_get_gemini_web_instruction":
         return get_gemini_web_instruction()
+    if name == "seo_cleanup_gbp_public_assets":
+        return await social_gbp_drive.cleanup_published_gbp_assets(
+            max_age_hours=int(args.get("max_age_hours") or 72)
+        )
     return {"ok": False, "error": f"Unknown SEO tool: {name}"}

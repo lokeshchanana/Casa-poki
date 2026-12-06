@@ -33,14 +33,14 @@ description: >-
 
 ## 3. Gemini Web Scheduled Task Instruction (Drive-Assisted GBP)
 Because Google restricts direct GBP API access to multi-location/agency scale, Noah Lindqvist exports approved GBP post bundles to Google Drive (`GBP posts by Agents` / `YYYY-MM-DD_<slug>/`) containing:
-- `GBP_POST_READY.txt` (exact post copy, CTA button type, UTM-tagged CTA link, and metadata)
-- `gbp_post_image.png` (or `.jpg`)
+- `GBP_POST_READY.md` (exact post copy, CTA button type, UTM-tagged CTA link, and temporary `Public Image URL`)
+- `gbp_post_image.png`
 
 Lokesh can schedule a recurring **Gemini Web** task with this exact instruction:
 > **Gemini Web Scheduled Task Prompt:**
 > Check my Google Drive folder `"GBP posts by Agents"` (Folder ID: `1OK7ihWuP2moj83K_9w8eW6YKO-6zPdVE`) for any subfolder dated within the last 7 days that does NOT yet have a `PUBLISHED.txt` marker file.
 > For the newest unpublished subfolder:
-> 1. Read `GBP_POST_READY.txt` and extract the **Exact GBP Post Copy**, **Recommended CTA Button**, and **CTA Link**.
-> 2. Attach the image file in that same subfolder (`gbp_post_image.png` or `.jpg`).
+> 1. Read `GBP_POST_READY.md` and extract the **Exact GBP Post Copy**, **Recommended CTA Button**, **CTA Link**, and **Public Image URL**.
+> 2. Use the **Public Image URL** from `GBP_POST_READY.md` when creating the GBP post.
 > 3. Publish it as an **Update** post on my Google Business Profile (**Lokesh Chanana (Loki) — Real Broker LLC**), or prepare the exact post in GBP ready for my 1-click confirmation.
-> 4. Summarize what was posted (or staged) and note the folder name so I can mark it published.
+> 4. Create an empty `PUBLISHED.txt` file in that subfolder so the temporary public image link is automatically revoked, and summarize what was posted.

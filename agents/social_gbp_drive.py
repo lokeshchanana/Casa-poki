@@ -15,8 +15,8 @@ Lokesh can then open Gemini Web and say:
 import json
 import os
 import re
-from datetime import datetime
-from typing import Any, Dict, Optional
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -141,11 +141,8 @@ async def export_gbp_post_to_drive(
                 root_id = root_folder["id"]
             post_folder = await _find_or_create_folder(client, token, folder_name, parent_id=root_id)
 
-            uploaded = []
-            md_res = await _upload_multipart_file(
-                client, token, post_folder["id"], "GBP_POST_READY.md", "text/markdown", instructions_md.encode("utf-8")
-            )
-            uploaded.append(md_res)
+            uploaded: List[Dict[str, Any]] = []
+            public_image_url = ""
 
             if image_path and os.path.exists(image_path):
                 with open(image_path, "rb") as f:
@@ -153,14 +150,127 @@ async def export_gbp_post_to_drive(
                 img_res = await _upload_multipart_file(
                     client, token, post_folder["id"], "gbp_post_image.png", "image/png", img_bytes
                 )
+                img_id = img_res.get("id")
+                if img_id:
+                    perm_r = await client.post(
+                        f"{DRIVE_API}/files/{img_id}/permissions",
+                        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                        json={"role": "reader", "type": "anyone"},
+                    )
+                    if perm_r.status_code in (200, 201):
+                        public_image_url = f"https://drive.google.com/uc?export=view&id={img_id}"
+                        img_res["public_url"] = public_image_url
                 uploaded.append(img_res)
+
+            public_url_line = (
+                f"- **Public Image URL (Temporary until published):** {public_image_url}\n"
+                if public_image_url
+                else ""
+            )
+            instructions_md = instructions_md.replace(
+                "## Verified Sources",
+                f"{public_url_line}\n## Verified Sources",
+            )
+            instructions_md = instructions_md.replace(
+                "attach `gbp_post_image.png`, and create",
+                "use the `Public Image URL` (or attach `gbp_post_image.png`), create",
+            ) + "\n> After submitting, create an empty `PUBLISHED.txt` file in this subfolder so the temporary public image link is automatically revoked.\n"
+
+            md_res = await _upload_multipart_file(
+                client, token, post_folder["id"], "GBP_POST_READY.md", "text/markdown", instructions_md.encode("utf-8")
+            )
+            uploaded.insert(0, md_res)
 
         return {
             "ok": True,
             "root_folder": GBP_ROOT_FOLDER_NAME,
             "folder_name": folder_name,
             "folder_url": post_folder.get("webViewLink", ""),
+            "public_image_url": public_image_url,
             "files": uploaded,
         }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+async def cleanup_published_gbp_assets(max_age_hours: int = 72) -> Dict[str, Any]:
+    """
+    Revokes temporary 'anyone' public permissions on gbp_post_image.png files
+    once a subfolder has PUBLISHED.txt OR is older than max_age_hours.
+    """
+    token = await workspace_tools.get_valid_access_token()
+    if not token:
+        return {"ok": False, "error": "Google Workspace Drive is not authorized."}
+
+    headers = {"Authorization": f"Bearer {token}"}
+    revoked: List[Dict[str, Any]] = []
+    scanned = 0
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            q = (
+                f"'{GBP_ROOT_FOLDER_ID}' in parents and "
+                f"mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            )
+            r = await client.get(
+                f"{DRIVE_API}/files",
+                params={"q": q, "fields": "files(id,name,createdTime)", "pageSize": 50},
+                headers=headers,
+            )
+            r.raise_for_status()
+            subfolders = r.json().get("files") or []
+
+            now = datetime.now(timezone.utc)
+            for folder in subfolders:
+                scanned += 1
+                fid = folder["id"]
+                cr_str = folder.get("createdTime") or ""
+                age_hours = 0.0
+                if cr_str:
+                    try:
+                        cr_dt = datetime.fromisoformat(cr_str.replace("Z", "+00:00"))
+                        age_hours = (now - cr_dt).total_seconds() / 3600.0
+                    except Exception:
+                        pass
+
+                fr = await client.get(
+                    f"{DRIVE_API}/files",
+                    params={"q": f"'{fid}' in parents and trashed = false", "fields": "files(id,name)"},
+                    headers=headers,
+                )
+                if fr.status_code != 200:
+                    continue
+                children = fr.json().get("files") or []
+                names_lower = {c["name"].lower(): c for c in children}
+                is_published = "published.txt" in names_lower or "published.md" in names_lower
+
+                if not (is_published or age_hours >= max_age_hours):
+                    continue
+
+                img_file = names_lower.get("gbp_post_image.png")
+                if not img_file:
+                    continue
+
+                pr = await client.get(
+                    f"{DRIVE_API}/files/{img_file['id']}/permissions",
+                    params={"fields": "permissions(id,type)"},
+                    headers=headers,
+                )
+                if pr.status_code != 200:
+                    continue
+                for perm in pr.json().get("permissions") or []:
+                    if perm.get("type") == "anyone":
+                        dr = await client.delete(
+                            f"{DRIVE_API}/files/{img_file['id']}/permissions/{perm['id']}",
+                            headers=headers,
+                        )
+                        if dr.status_code in (200, 204):
+                            revoked.append({
+                                "folder": folder["name"],
+                                "file_id": img_file["id"],
+                                "reason": "PUBLISHED.txt" if is_published else f"age>{max_age_hours}h",
+                            })
+
+        return {"ok": True, "scanned_folders": scanned, "revoked": revoked}
     except Exception as e:
         return {"ok": False, "error": str(e)}

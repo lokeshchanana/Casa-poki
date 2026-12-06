@@ -151,6 +151,7 @@ SPECIALIST_TOOL_MAP: Dict[str, List[str]] = {
         "seo_draft_review_reply",
         "seo_list_recommendations",
         "seo_get_gemini_web_instruction",
+        "seo_cleanup_gbp_public_assets",
         "social_list_rss_items",
         "inspect_artifact",
         "query_memory",
