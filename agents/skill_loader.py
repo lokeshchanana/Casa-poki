@@ -27,8 +27,8 @@ SPECIALIST_SKILL_MAP: Dict[str, List[str]] = {
     "avatar_artist": ["loki-avatar-studio"],
     "content_producer": ["loki-social-doctrine", "loki-brand-design"],
     "social_ops": ["social-analytics-cadence", "loki-social-media-team"],
-    "seo_strategist": ["loki-seo-team"],
-    "gbp_local": ["loki-seo-team"],
+    "seo_strategist": ["loki-seo-team", "seo-audit", "ai-seo", "schema", "web-perf"],
+    "gbp_local": ["loki-seo-team", "seo-audit"],
 }
 
 # Cache keyed by resolved file path -> (mtime_ns, cleaned_markdown)
@@ -64,6 +64,16 @@ def strip_yaml_frontmatter(text: str) -> str:
     return _FRONTMATTER_RE.sub("", text, count=1).strip()
 
 
+def _resolve_extra_skill_dirs() -> List[Path]:
+    candidates = [
+        Path("/root/.gemini/config/plugins/marketing-skills/skills"),
+        Path("/root/.gemini/config/plugins/cloudflare/skills"),
+        Path("/home/lokesh/.gemini/config/plugins/marketing-skills/skills"),
+        Path("/home/lokesh/.gemini/config/plugins/cloudflare/skills"),
+    ]
+    return [p for p in candidates if p.is_dir()]
+
+
 def _read_skill_file(skill_name: str, skills_dir: Path) -> Optional[str]:
     """Reads a single SKILL.md with mtime-based hot-reload caching."""
     # Reject path traversal characters
@@ -72,6 +82,12 @@ def _read_skill_file(skill_name: str, skills_dir: Path) -> Optional[str]:
         return None
 
     skill_path = skills_dir / skill_name / "SKILL.md"
+    if not skill_path.is_file():
+        for extra_dir in _resolve_extra_skill_dirs():
+            alt = extra_dir / skill_name / "SKILL.md"
+            if alt.is_file():
+                skill_path = alt
+                break
     try:
         stat = skill_path.stat()
     except OSError:
@@ -119,10 +135,13 @@ def load_specialist_skills(
     sections: List[str] = []
     loaded: List[str] = []
 
-    for name in skill_names:
+    per_skill_cap = max(1800, max_chars // max(1, len(skill_names))) if max_chars > 0 and len(skill_names) > 1 else 0
+    for idx, name in enumerate(skill_names):
         body = _read_skill_file(name, base_dir)
         if not body:
             continue
+        if per_skill_cap and idx > 0 and len(body) > per_skill_cap:
+            body = body[:per_skill_cap].rstrip() + "\n[...]"
         sections.append(f"### Skill Contract: `{name}`\n{body}")
         loaded.append(name)
 

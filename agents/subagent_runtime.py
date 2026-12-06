@@ -138,6 +138,7 @@ SPECIALIST_TOOL_MAP: Dict[str, List[str]] = {
     ],
     "seo_strategist": [
         "seo_audit_website",
+        "seo_crawl_site_links",
         "seo_list_recommendations",
         "seo_gsc_query",
         "fetch_webpage",

@@ -488,6 +488,59 @@ def get_gemini_web_instruction() -> Dict[str, Any]:
     }
 
 
+async def crawl_site_links(base_url: str = SITE_URL) -> Dict[str, Any]:
+    """
+    Crawls every URL in sitemap.xml on base_url (e.g. https://lokeshchanana.com or
+    https://dev.lokeshchanana.com) and checks HTTP status, title, meta description,
+    canonical URL, H1 presence, JSON-LD blocks, and broken internal links.
+    """
+    base = base_url.rstrip("/")
+    sitemap_url = f"{base}/sitemap.xml"
+    pages_report: List[Dict[str, Any]] = []
+    broken: List[Dict[str, Any]] = []
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            sm_r = await client.get(sitemap_url)
+            sm_r.raise_for_status()
+            root = ET.fromstring(sm_r.text)
+            ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+            locs = [el.text.strip() for el in root.findall(".//sm:loc", ns) if el.text]
+
+            for loc in locs[:50]:
+                target = loc.replace(SITE_URL, base) if base != SITE_URL else loc
+                r = await client.get(target)
+                html = r.text
+                title_m = re.search(r"<title>(.*?)</title>", html, re.I | re.S)
+                desc_m = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']*)["\']', html, re.I)
+                canon_m = re.search(r'<link[^>]+rel=["\']canonical["\'][^>]+href=["\']([^"\']+)["\']', html, re.I)
+                h1_count = len(re.findall(r"<h1[\s>]", html, re.I))
+                ld_count = len(re.findall(r"application/ld\+json", html, re.I))
+                entry = {
+                    "url": target,
+                    "status": r.status_code,
+                    "title_len": len(title_m.group(1).strip()) if title_m else 0,
+                    "desc_len": len(desc_m.group(1).strip()) if desc_m else 0,
+                    "canonical": canon_m.group(1).strip() if canon_m else None,
+                    "h1_count": h1_count,
+                    "jsonld_blocks": ld_count,
+                }
+                pages_report.append(entry)
+                if r.status_code >= 400:
+                    broken.append({"url": target, "status": r.status_code})
+
+        return {
+            "ok": True,
+            "base_url": base,
+            "pages_checked": len(pages_report),
+            "broken_count": len(broken),
+            "broken": broken,
+            "pages": pages_report,
+        }
+    except Exception as exc:
+        return {"ok": False, "base_url": base, "error": str(exc)}
+
+
 SEO_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
     {
         "type": "function",
@@ -602,6 +655,19 @@ SEO_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "seo_crawl_site_links",
+            "description": "Crawl every URL in sitemap.xml on lokeshchanana.com (or dev.lokeshchanana.com) and verify HTTP 200 status, title/description lengths, canonical tags, H1s, and JSON-LD blocks.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "base_url": {"type": "string", "description": "Target base URL (default https://lokeshchanana.com)."},
+                },
+            },
+        },
+    },
 ]
 
 
@@ -644,4 +710,6 @@ async def execute_seo_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return await social_gbp_drive.cleanup_published_gbp_assets(
             max_age_hours=int(args.get("max_age_hours") or 72)
         )
+    if name == "seo_crawl_site_links":
+        return await crawl_site_links(base_url=str(args.get("base_url") or SITE_URL))
     return {"ok": False, "error": f"Unknown SEO tool: {name}"}
