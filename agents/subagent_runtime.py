@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from context_manager import store_or_inline_tool_output
 from hooks import pre_tool_use_hook
 from llm_gateway import call_llm_chat, select_model_tier
+from skill_loader import load_specialist_skills
 from state_store import create_pending_approval, get_lessons
 from tools import TOOL_SCHEMAS, execute_tool, format_tool_result
 import vector_memory
@@ -231,11 +232,18 @@ async def run_specialist_subagent(
     ][:5]
     lessons_str = ("\nScoped Rules:\n" + "\n".join(f"- {r}" for r in scoped_lessons)) if scoped_lessons else ""
 
+    skill_contracts_md, loaded_skills = load_specialist_skills(target_agent)
+    skills_str = (
+        f"\nActive Skill Contracts (Live):\n{skill_contracts_md}\n"
+        if skill_contracts_md
+        else ""
+    )
+
     messages: List[Dict[str, Any]] = [
         {
             "role": "system",
             "content": (
-                f"{info['system_prompt']}{lessons_str}\n"
+                f"{info['system_prompt']}{skills_str}{lessons_str}\n"
                 f"Relevant Domain Knowledge:\n{spec_mem_str}\n"
                 "You can execute multiple tool turns if needed. When done, provide a crisp, evidence-backed Markdown answer."
             ),
@@ -358,6 +366,7 @@ async def run_specialist_subagent(
         "duration_ms": int((time.time() - start_ts) * 1000),
         "citations": citations,
         "pending_approvals": pending_approvals,
+        "loaded_skills": loaded_skills,
     }
 
 
