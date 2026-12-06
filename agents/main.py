@@ -105,9 +105,31 @@ def on_startup() -> None:
     init_store()
     social_db.init_social_db()
     vector_memory.init_vector_memory_db()
+    import seo_tools
+    seo_tools.init_seo_db()
     asyncio.create_task(_post_close_scheduler_loop())
     asyncio.create_task(_email_lifecycle_scheduler_loop())
     asyncio.create_task(_dream_loop_scheduler_loop())
+    asyncio.create_task(_seo_weekly_audit_loop())
+
+
+async def _seo_weekly_audit_loop() -> None:
+    """
+    Weekly automated SEO audit for Samira Patel (seo_strategist).
+    Checks SQLite last-audit timestamp so container restarts do not spam runs.
+    """
+    import time as _time
+    import seo_tools
+
+    await asyncio.sleep(90)
+    while True:
+        try:
+            last_ts = seo_tools.get_last_audit_timestamp()
+            if last_ts is None or (_time.time() - last_ts) >= 7 * 24 * 3600:
+                await seo_tools.audit_website(check_live=True)
+        except Exception as exc:
+            print(f"[seo_weekly_audit] error: {exc}")
+        await asyncio.sleep(12 * 3600)
 
 
 async def _dream_loop_scheduler_loop() -> None:

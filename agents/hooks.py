@@ -14,6 +14,7 @@ APPROVAL_GATED_TOOLS = {
     "delete_contact",
     "infra_restart_container",
     "social_approve_and_schedule",
+    "seo_export_gbp_to_drive",
     "process_post_close_drips",
     "workspace_calendar_delete",
 }

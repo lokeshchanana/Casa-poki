@@ -197,7 +197,8 @@ async def _auditor_evaluate_executions(audit: Dict[str, Any]) -> List[Dict[str, 
         "1) what_went_well (strengths/wins to reinforce)\n"
         "2) what_could_improve (mistakes, noisy loops, missed links, or stalled work; empty string if none).\n"
         "Valid agent_id values: homeassistant, tax_auditor, mailman, intake, marketing, "
-        "content_producer, social_ops, social_scout, cma, avatar_artist, finance, it.\n"
+        "content_producer, social_ops, social_scout, cma, avatar_artist, finance, it, "
+        "seo_strategist, gbp_local.\n"
         'Output ONLY a JSON array: [{"agent_id":"...","what_went_well":"...","what_could_improve":"..."}]\n\n'
         f"24h Telemetry:\n{json.dumps(audit, default=str)[:3500]}"
     )

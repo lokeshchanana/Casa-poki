@@ -27,6 +27,8 @@ SPECIALIST_SKILL_MAP: Dict[str, List[str]] = {
     "avatar_artist": ["loki-avatar-studio"],
     "content_producer": ["loki-social-doctrine", "loki-brand-design"],
     "social_ops": ["social-analytics-cadence", "loki-social-media-team"],
+    "seo_strategist": ["loki-seo-team"],
+    "gbp_local": ["loki-seo-team"],
 }
 
 # Cache keyed by resolved file path -> (mtime_ns, cleaned_markdown)

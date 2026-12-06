@@ -1243,6 +1243,24 @@ OFFICE_PERSONAS = [
         "color": "lime",
         "default_activity": "Optimizing Pacific Time cadence & Postiz approval queue",
     },
+    {
+        "id": "seo_strategist",
+        "name": "Samira Patel",
+        "role": "Technical & On-Page SEO Lead",
+        "station": "SEO & Local Search Wing • Site & GSC Lab",
+        "avatar": "🔍",
+        "color": "indigo",
+        "default_activity": "Auditing lokeshchanana.com routes, schemas, sitemap & GSC rankings",
+    },
+    {
+        "id": "gbp_local",
+        "name": "Noah Lindqvist",
+        "role": "Drive-Assisted GBP & Local Pack Manager",
+        "station": "SEO & Local Search Wing • Local Pack Desk",
+        "avatar": "📍",
+        "color": "emerald",
+        "default_activity": "Staging UTM-tagged GBP Drive updates & drafting review replies",
+    },
 ]
 
 

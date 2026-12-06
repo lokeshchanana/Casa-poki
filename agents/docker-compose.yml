@@ -27,6 +27,8 @@ services:
       - /home/lokesh/Casa-poki/.agents:/workspace/.agents:ro
       - /home/lokesh/.gemini/config:/root/.gemini/config:ro
       - /home/lokesh/Casa-poki/real-estate/public:/workspace/real-estate-public:ro
+      - /home/lokesh/Casa-poki/real-estate/src:/workspace/real-estate-src:ro
+      - /home/lokesh/Casa-poki/real-estate/index.html:/workspace/real-estate-index.html:ro
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/app
       - ./data:/app/data

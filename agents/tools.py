@@ -1076,8 +1076,10 @@ TOOL_SCHEMAS = [
 
 from social_tools import SOCIAL_TOOL_DEFINITIONS, execute_social_tool
 from workspace_tools import WORKSPACE_TOOL_DEFINITIONS, execute_workspace_tool
+from seo_tools import SEO_TOOL_DEFINITIONS, execute_seo_tool
 TOOL_SCHEMAS.extend(SOCIAL_TOOL_DEFINITIONS)
 TOOL_SCHEMAS.extend(WORKSPACE_TOOL_DEFINITIONS)
+TOOL_SCHEMAS.extend(SEO_TOOL_DEFINITIONS)
 
 
 # =============================================================================
@@ -2719,6 +2721,12 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
 
         elif name.startswith("social_"):
             res = await execute_social_tool(name, args)
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
+            res["raw_payload_sent"] = args
+            return res
+
+        elif name.startswith("seo_"):
+            res = await execute_seo_tool(name, args)
             res["duration_ms"] = int((time.time() - start_ts) * 1000)
             res["raw_payload_sent"] = args
             return res
