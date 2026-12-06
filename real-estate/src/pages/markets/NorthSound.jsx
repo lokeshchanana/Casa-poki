@@ -48,7 +48,7 @@ export default function MarketPage() {
 
           <div className="relative border-4 border-silver/30 dark:border-silver/10 bg-white dark:bg-charcoal-dark p-2 shadow-2xl rounded-xl h-[400px] lg:h-[600px] overflow-hidden group">
              <div className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-t from-charcoal/20 to-transparent"></div>
-             <img src="/map_north.jpg" alt="Map of North Sound Corridor - Bothell, Lynnwood, Edmonds, Everett" className="w-full h-full object-cover transition-transform duration-[10000ms] group-hover:scale-[1.05]" />
+             <img src="/map_north.webp" alt="Map of North Sound Corridor - Bothell, Lynnwood, Edmonds, Everett" className="w-full h-full object-cover transition-transform duration-[10000ms] group-hover:scale-[1.05]" />
           </div>
 
         </div>

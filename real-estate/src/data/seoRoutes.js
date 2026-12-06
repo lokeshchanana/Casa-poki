@@ -454,6 +454,25 @@ export const SEO_ROUTES = {
           'North End, Proctor, Old Town, Stadium District, and Point Ruston lead for residential lifestyle and waterfront walkability, while Central/South Tacoma, University Place, and Lakewood near JBLM offer strong multi-family and rental cash flow.'
       }
     ]
+  },
+  '/cities/puyallup': {
+    title: 'Puyallup, WA Real Estate Agent | Lokesh "Loki" Chanana',
+    description:
+      'Puyallup & South Hill WA real estate broker for single-family homes, new construction & Sounder commuter communities — Lokesh "Loki" Chanana.',
+    canonical: 'https://lokeshchanana.com/cities/puyallup',
+    ogImage: 'https://lokeshchanana.com/hero_south.jpg',
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'South Sound Hub', path: '/markets/south-sound' },
+      { name: 'Puyallup, WA Real Estate', path: '/cities/puyallup' }
+    ],
+    faqs: [
+      {
+        question: 'Which Puyallup neighborhoods offer newer single-family homes and larger lots?',
+        answer:
+          'South Hill, Sunrise, and Lexington Hills Woodbridge are popular for modern 2-story floorplans, 3-car garages, and community parks, while Downtown Puyallup offers walkable historic homes near the Sounder station.'
+      }
+    ]
   }
 };
 

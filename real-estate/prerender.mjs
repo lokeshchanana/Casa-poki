@@ -224,7 +224,8 @@ function buildSemanticRootHtml(routePath, seo) {
         <a href="/cities/kirkland">Kirkland, WA</a> |
         <a href="/cities/renton">Renton, WA</a> |
         <a href="/cities/auburn">Auburn, WA</a> |
-        <a href="/cities/tacoma">Tacoma, WA</a>
+        <a href="/cities/tacoma">Tacoma, WA</a> |
+        <a href="/cities/puyallup">Puyallup, WA</a>
       </nav>
     </footer>
   </main>`;
@@ -336,4 +337,20 @@ for (const [routePath, seo] of Object.entries(SEO_ROUTES)) {
   }
 }
 
-console.log(`Prerendered ${Object.keys(SEO_ROUTES).length} static routes in dist/`);
+// Automatically generate up-to-date sitemap.xml in both public/ and dist/
+const todayIso = new Date().toISOString().slice(0, 10);
+const sitemapEntries = Object.entries(SEO_ROUTES)
+  .filter(([, seo]) => !seo.noindex)
+  .map(([routePath, seo]) => {
+    const priority =
+      routePath === '/' ? '1.0' : routePath.startsWith('/cities/') || routePath.startsWith('/markets/') ? '0.9' : '0.8';
+    const changefreq = routePath === '/' || routePath.startsWith('/cities/') || routePath.startsWith('/markets/') ? 'weekly' : 'monthly';
+    return `  <url>\n    <loc>${escapeHtml(seo.canonical)}</loc>\n    <lastmod>${todayIso}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`;
+  })
+  .join('\n');
+
+const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapEntries}\n</urlset>\n`;
+fs.writeFileSync(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf-8');
+fs.writeFileSync(path.resolve('public', 'sitemap.xml'), sitemapXml, 'utf-8');
+
+console.log(`Prerendered ${Object.keys(SEO_ROUTES).length} static routes and generated sitemap.xml in dist/`);

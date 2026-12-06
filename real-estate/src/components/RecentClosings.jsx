@@ -1,5 +1,6 @@
 import React from 'react';
-import { MapPin, Calendar, Bed, Bath, Square, CheckCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MapPin, Calendar, Bed, Bath, Square, CheckCircle2, ArrowUpRight } from 'lucide-react';
 
 const RECENT_CLOSINGS = [
   {
@@ -7,6 +8,8 @@ const RECENT_CLOSINGS = [
     badge: 'JUST CLOSED • PUYALLUP, WA',
     title: 'Lexington Hills Woodbridge Residence',
     neighborhood: 'Puyallup, WA 98371',
+    cityLink: '/cities/puyallup',
+    cityLabel: 'Explore Puyallup Market',
     side: 'Buyer Representation',
     closedDate: 'December 2026',
     specs: {
@@ -23,6 +26,8 @@ const RECENT_CLOSINGS = [
     badge: 'CLOSED • RENTON, WA',
     title: 'Liberty Ridge Single-Family Home',
     neighborhood: 'Renton, WA 98056',
+    cityLink: '/cities/renton',
+    cityLabel: 'Explore Renton Market',
     side: 'Buyer Representation',
     closedDate: 'September 2026',
     price: '$800,000',
@@ -126,7 +131,17 @@ export default function RecentClosings() {
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     {deal.side}
                   </span>
-                  <span className="text-silver-dark">Real Broker LLC</span>
+                  {deal.cityLink ? (
+                    <Link
+                      to={deal.cityLink}
+                      className="inline-flex items-center gap-1 text-silver-dark hover:text-charcoal dark:hover:text-ivory transition-colors"
+                    >
+                      {deal.cityLabel}
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                  ) : (
+                    <span className="text-silver-dark">Real Broker LLC</span>
+                  )}
                 </div>
               </div>
             </article>
