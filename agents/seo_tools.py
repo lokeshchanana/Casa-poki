@@ -434,8 +434,7 @@ async def query_search_console(
 
     end_date = datetime.now(timezone.utc).date()
     start_date = end_date.fromordinal(end_date.toordinal() - max(1, min(days, 90)))
-    encoded_site = urllib.parse.quote(f"{SITE_URL}/", safe="")
-    endpoint = f"https://www.googleapis.com/webmasters/v3/sites/{encoded_site}/searchAnalytics/query"
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     payload = {
         "startDate": start_date.isoformat(),
         "endDate": end_date.isoformat(),
@@ -444,11 +443,28 @@ async def query_search_console(
     }
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
-            r = await client.post(
-                endpoint,
-                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                json=payload,
-            )
+            sites_r = await client.get("https://www.googleapis.com/webmasters/v3/sites", headers=headers)
+            site_entries = (sites_r.json().get("siteEntry") or []) if sites_r.status_code == 200 else []
+            target_site = f"{SITE_URL}/"
+            for entry in site_entries:
+                su = entry.get("siteUrl", "")
+                if "lokeshchanana.com" in su:
+                    target_site = su
+                    break
+            if not site_entries:
+                return {
+                    "ok": False,
+                    "status_code": 403,
+                    "error": "No Google Search Console properties found for the authorized Google account.",
+                    "setup_steps": [
+                        "Open Google Search Console (https://search.google.com/search-console) with the account that owns lokeshchanana.com.",
+                        "Go to Settings -> Users and permissions -> Add user, and add your authorized Workspace Google email as Full/Owner.",
+                    ],
+                }
+
+            encoded_site = urllib.parse.quote(target_site, safe="")
+            endpoint = f"https://www.googleapis.com/webmasters/v3/sites/{encoded_site}/searchAnalytics/query"
+            r = await client.post(endpoint, headers=headers, json=payload)
         if r.status_code in (401, 403):
             return {
                 "ok": False,
@@ -461,7 +477,7 @@ async def query_search_console(
                 ],
             }
         r.raise_for_status()
-        return {"ok": True, "range": f"{start_date}..{end_date}", "data": r.json()}
+        return {"ok": True, "site": target_site, "range": f"{start_date}..{end_date}", "data": r.json()}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
