@@ -33,10 +33,10 @@ export default function BuyersGuide() {
 
         <section>
           <h2 className="text-3xl font-serif font-bold text-charcoal dark:text-silver mb-6">2. Pre-Approval & Financial Strategy</h2>
-          <p className="mb-4">In a competitive market like Seattle, your pre-approval letter is just as important as your offer price. I work with a network of elite local lenders who understand the nuances of jumbo loans, tech-RSU income, and bridge financing.</p>
+          <p className="mb-4">In a competitive market like Seattle, your pre-approval letter is just as important as your offer price. I work with a network of elite local lenders who understand the nuances of jumbo loans, Restricted Stock Units (RSU) tech compensation, and bridge financing.</p>
           <div className="bg-white dark:bg-charcoal-dark p-6 border border-silver/30 border-l-4 border-l-charcoal dark:border-l-silver my-6">
-            <h3 className="font-bold text-charcoal dark:text-silver mb-2">Why Local Lenders Matter</h3>
-            <p className="text-sm">Listing agents often prefer buyers working with reputable local lenders because they are known to close on time and have direct lines of communication, unlike large national banks.</p>
+            <h3 className="font-bold text-charcoal dark:text-silver mb-2">Why Local Lenders Matter (Especially for RSU Income)</h3>
+            <p className="text-sm">Listing agents often prefer buyers working with reputable local lenders because they close on time, have direct lines of communication, and know how to underwrite Seattle-area Restricted Stock Units (RSUs) and bonus income cleanly.</p>
           </div>
         </section>
 

@@ -97,9 +97,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/buyers': {
-    title: 'Buying a Home in Seattle & Bellevue | Loki Chanana',
+    title: 'Buying a Home in Seattle & Bellevue | RSU & Tech Buyer Guide',
     description:
-      'Strategic guide to buying a home in Seattle, Bellevue & King County: local jumbo/RSU lenders, NWMLS off-market search, pre-inspections & offer strategy.',
+      'Strategic guide to buying a home in Seattle, Bellevue & King County: Restricted Stock Units (RSU) & jumbo lenders, pre-inspections & offer strategy.',
     canonical: 'https://lokeshchanana.com/buyers',
     ogImage: DEFAULT_OG_IMAGE,
     breadcrumbs: [
@@ -107,6 +107,11 @@ export const SEO_ROUTES = {
       { name: 'Buyer’s Guide', path: '/buyers' }
     ],
     faqs: [
+      {
+        question: 'How do Restricted Stock Units (RSUs) count toward buying a home in Seattle?',
+        answer:
+          'Local Seattle and Eastside jumbo lenders can count vested and recurring tech Restricted Stock Units (RSU) compensation from Amazon, Microsoft, Meta, and Google toward mortgage qualification when paired with a documented vesting history.'
+      },
       {
         question: 'Why does using a local lender matter when buying a home in Seattle or Bellevue?',
         answer:
