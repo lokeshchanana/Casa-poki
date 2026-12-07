@@ -91,7 +91,8 @@ export const CITY_PAGES_DATA = {
     commuteHighlights: 'Home to Google’s Kirkland Urban campus; immediate I-405 & SR-520 access to Bellevue, Redmond, and Seattle.',
     overview: [
       'Kirkland offers the premier walkable waterfront lifestyle on the Eastside, anchored by Marina Park, boutique dining in Moss Bay, and Google’s expansive Kirkland Urban campus.',
-      'West of Market and Houghton represent some of the most coveted view and waterfront residential pockets in Washington, while Juanita, Finn Hill, and the revitalized Village at Totem Lake provide vibrant options for families and tech professionals.'
+      'West of Market and Houghton represent some of the most coveted view and waterfront residential pockets in Washington, while Juanita, Finn Hill, and the revitalized Village at Totem Lake provide vibrant options for families and tech professionals.',
+      'As a data-driven Kirkland real estate agent, Lokesh helps buyers evaluate pre-inspections, RSU-backed jumbo financing, and micro-neighborhood comp velocity across Lake Washington School District boundaries.'
     ]
   },
   renton: {

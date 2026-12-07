@@ -245,9 +245,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/markets/north-sound': {
-    title: 'North Sound Real Estate | Bothell, Lynnwood & Everett',
+    title: 'North Sound Real Estate, Lots & Homes | Snohomish County',
     description:
-      'North Sound & Snohomish County real estate guide for Bothell, Lynnwood, Edmonds, Everett & Marysville: pricing, DOM velocity & Light Rail growth.',
+      'North Sound & Snohomish County real estate, residential lots & investment properties in Lynnwood, Edmonds, Bothell, Everett & Marysville.',
     canonical: 'https://lokeshchanana.com/markets/north-sound',
     ogImage: 'https://lokeshchanana.com/hero_north.jpg',
     breadcrumbs: [
@@ -259,6 +259,11 @@ export const SEO_ROUTES = {
         question: 'Why are buyers moving to the North Sound Corridor in Snohomish County?',
         answer:
           'Cities like Bothell, Lynnwood, Edmonds, Mill Creek, and Everett offer larger lot sizes, newer suburban developments, and lower price-per-square-foot than Seattle and Bellevue while maintaining direct I-5, I-405, and Link Light Rail access.'
+      },
+      {
+        question: 'Where can buyers and investors find North Sound lots and infill properties?',
+        answer:
+          'Lynnwood, Bothell, Everett, and Marysville offer larger residential lots, Light Rail transit-oriented infill parcels, and Snohomish County investment properties with strong long-term appreciation and rental demand.'
       }
     ]
   },
@@ -380,9 +385,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/kirkland': {
-    title: 'Kirkland, WA Real Estate Agent | Lokesh Chanana',
+    title: 'Kirkland, WA Real Estate Agent & Buyer Broker | Lokesh Chanana',
     description:
-      'Buy or sell in Kirkland, WA (Moss Bay, Houghton, West of Market, Juanita & Totem Lake) with analytical Real Estate Broker Lokesh "Loki" Chanana.',
+      'Kirkland, WA real estate agent & buyer broker for Moss Bay, Houghton, West of Market, Juanita & Totem Lake homes — Lokesh "Loki" Chanana.',
     canonical: 'https://lokeshchanana.com/cities/kirkland',
     ogImage: 'https://lokeshchanana.com/hero_eastside.jpg',
     breadcrumbs: [
@@ -395,6 +400,11 @@ export const SEO_ROUTES = {
         question: 'What are the premier waterfront and view neighborhoods in Kirkland, WA?',
         answer:
           'West of Market, Moss Bay, Houghton, and Juanita offer walkable Lake Washington waterfront parks, panoramic Olympic Mountain views, and immediate access to Google’s Kirkland Urban campus.'
+      },
+      {
+        question: 'How competitive is buying a home in Kirkland, WA?',
+        answer:
+          'Well-located Kirkland homes average ~10 Days on Market with target pricing around $1.42M+. Working with a data-driven Kirkland buyer’s agent for pre-inspection review and escalation modeling helps buyers win without overpaying.'
       }
     ]
   },
