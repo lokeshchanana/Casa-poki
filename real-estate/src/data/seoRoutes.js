@@ -110,7 +110,7 @@ export const SEO_ROUTES = {
       {
         question: 'How do Restricted Stock Units (RSUs) count toward buying a home in Seattle?',
         answer:
-          'Local Seattle and Eastside jumbo lenders can count vested and recurring tech Restricted Stock Units (RSU) compensation from Amazon, Microsoft, Meta, and Google toward mortgage qualification when paired with a documented vesting history.'
+          'Local Seattle and Eastside jumbo lenders typically require a 2-year history of vested RSU income plus proof via your grant schedule that RSUs will continue vesting for at least 3 years (common for Amazon, Microsoft, Meta, and Google employees).'
       },
       {
         question: 'Why does using a local lender matter when buying a home in Seattle or Bellevue?',
@@ -250,9 +250,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/markets/north-sound': {
-    title: 'North Sound Real Estate, Lots & Homes | Snohomish County',
+    title: 'Snohomish County Real Estate & Lots | Bothell, Lynnwood & Everett',
     description:
-      'North Sound & Snohomish County real estate, residential lots & investment properties in Lynnwood, Edmonds, Bothell, Everett & Marysville.',
+      'Snohomish County WA real estate, residential lots & investment properties in Bothell, Lynnwood, Edmonds, Everett & Marysville — Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/markets/north-sound',
     ogImage: 'https://lokeshchanana.com/hero_north.jpg',
     breadcrumbs: [
@@ -486,6 +486,44 @@ export const SEO_ROUTES = {
         question: 'Which Puyallup neighborhoods offer newer single-family homes and larger lots?',
         answer:
           'South Hill, Sunrise, and Lexington Hills Woodbridge are popular for modern 2-story floorplans, 3-car garages, and community parks, while Downtown Puyallup offers walkable historic homes near the Sounder station.'
+      }
+    ]
+  },
+  '/cities/bothell': {
+    title: 'Bothell, WA Real Estate Agent & Buyer Broker | Lokesh Chanana',
+    description:
+      'Bothell WA real estate agent for Canyon Park, North Creek, Downtown Bothell & Northshore School District homes — Lokesh "Loki" Chanana.',
+    canonical: 'https://lokeshchanana.com/cities/bothell',
+    ogImage: 'https://lokeshchanana.com/hero_north.jpg',
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'North Sound Corridor', path: '/markets/north-sound' },
+      { name: 'Bothell, WA Real Estate', path: '/cities/bothell' }
+    ],
+    faqs: [
+      {
+        question: 'Why do Eastside and tech buyers choose Bothell, WA?',
+        answer:
+          'Bothell offers Northshore School District access, larger residential lots in Canyon Park and North Creek, and a 15–20 minute I-405 commute to Kirkland, Bellevue, and Redmond at lower price-per-square-foot than core Eastside cities.'
+      }
+    ]
+  },
+  '/cities/lynnwood': {
+    title: 'Lynnwood, WA Real Estate Agent & Buyer Broker | Lokesh Chanana',
+    description:
+      'Lynnwood & Snohomish County real estate broker for Light Rail transit homes, Meadowdale, Alderwood & Martha Lake — Lokesh "Loki" Chanana.',
+    canonical: 'https://lokeshchanana.com/cities/lynnwood',
+    ogImage: 'https://lokeshchanana.com/hero_north.jpg',
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'North Sound Corridor', path: '/markets/north-sound' },
+      { name: 'Lynnwood, WA Real Estate', path: '/cities/lynnwood' }
+    ],
+    faqs: [
+      {
+        question: 'How has Link Light Rail impacted Lynnwood, WA real estate?',
+        answer:
+          'Link Light Rail service at Lynnwood City Center gives homeowners traffic-free rail access to Seattle and UW, driving steady demand for both single-family homes in Meadowdale/Martha Lake and infill investment properties.'
       }
     ]
   }

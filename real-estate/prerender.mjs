@@ -225,7 +225,9 @@ function buildSemanticRootHtml(routePath, seo) {
         <a href="/cities/renton">Renton, WA</a> |
         <a href="/cities/auburn">Auburn, WA</a> |
         <a href="/cities/tacoma">Tacoma, WA</a> |
-        <a href="/cities/puyallup">Puyallup, WA</a>
+        <a href="/cities/puyallup">Puyallup, WA</a> |
+        <a href="/cities/bothell">Bothell, WA</a> |
+        <a href="/cities/lynnwood">Lynnwood, WA</a>
       </nav>
     </footer>
   </main>`;

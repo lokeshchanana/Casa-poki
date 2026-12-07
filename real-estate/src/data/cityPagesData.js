@@ -166,5 +166,41 @@ export const CITY_PAGES_DATA = {
       'Puyallup blends walkable historic charm in Downtown Puyallup with spacious, newer master-planned communities across South Hill, Sunrise, and Lexington Hills—making it one of Pierce County’s most sought-after destinations for move-up families and first-time buyers.',
       'With direct Sounder commuter rail service to Seattle, strong square-footage value compared to King County, and easy access to SR-512 and SR-167, Puyallup consistently attracts buyers seeking 3-car garages, larger lots, and modern floorplans.'
     ]
+  },
+  bothell: {
+    slug: 'bothell',
+    city: 'Bothell',
+    county: 'King & Snohomish Counties',
+    regionTag: 'North Sound Corridor • Biotech Hub & Northshore Schools',
+    avgPrice: '$925K+',
+    avgDom: '14 Days',
+    heroImage: '/hero_north.jpg',
+    mapImage: '/map_north.webp',
+    parentMarketLink: '/markets/north-sound',
+    parentMarketName: 'North Sound & Snohomish County',
+    neighborhoods: ['Canyon Park', 'North Creek', 'Downtown Bothell', 'Thrashers Corner', 'Mays Pond', 'Westhill'],
+    commuteHighlights: 'Direct I-405 & SR-522 access to Kirkland, Bellevue, Redmond, and UW Bothell; major biotech and life-sciences corridor.',
+    overview: [
+      'Straddling the King and Snohomish county line, Bothell has become one of the most resilient Eastside-adjacent markets for tech and biotech professionals seeking Northshore School District homes with larger lots than Kirkland or Redmond.',
+      'From walkable townhomes near Downtown Bothell and McMenamins Anderson School to newer single-family communities in Canyon Park and North Creek, Bothell offers strong appreciation and quick I-405 connectivity.'
+    ]
+  },
+  lynnwood: {
+    slug: 'lynnwood',
+    city: 'Lynnwood',
+    county: 'Snohomish County',
+    regionTag: 'North Sound Corridor • Link Light Rail & Value Growth',
+    avgPrice: '$720K+',
+    avgDom: '17 Days',
+    heroImage: '/hero_north.jpg',
+    mapImage: '/map_north.webp',
+    parentMarketLink: '/markets/north-sound',
+    parentMarketName: 'North Sound & Snohomish County',
+    neighborhoods: ['Lynnwood City Center', 'Meadowdale', 'Alderwood', 'Martha Lake', 'Picnic Point', 'Cedar Valley'],
+    commuteHighlights: 'Sound Transit 1 Line Link Light Rail to Downtown Seattle & UW, I-5 / I-405 interchange, and 15 minutes to Edmonds ferry.',
+    overview: [
+      'Anchored by the Sound Transit Link Light Rail station at Lynnwood City Center, Lynnwood is one of Snohomish County’s fastest-growing transit-oriented hubs for commuters heading into Seattle and Bellevue.',
+      'Buyers and investors target Meadowdale, Picnic Point, and Martha Lake for generous single-family lot sizes, infill/DADU potential, and significantly lower entry prices compared to North Seattle and the Eastside.'
+    ]
   }
 };
