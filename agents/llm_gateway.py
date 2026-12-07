@@ -15,15 +15,13 @@ logger = logging.getLogger("agent_llm_gateway")
 
 AGENT_BACKEND = os.environ.get("AGENT_BACKEND", "antigravity").lower()
 AGY_PATH = os.environ.get("AGY_PATH", "/usr/local/bin/agy")
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://192.168.1.240:11434")
-DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "crm-qwen:3b")
 
 # Empty sandboxed CWD so agy does not load 24k tokens of IDE workspace context on every chat turn
 AGY_SANDBOX_CWD = "/tmp/agy_agent_empty"
 os.makedirs(AGY_SANDBOX_CWD, exist_ok=True)
 
 MODEL_TIERS = {
-    "fast": os.environ.get("AGY_MODEL_FAST", "gemini-3.8-flash-low"),
+    "fast": os.environ.get("AGY_MODEL_FAST", "gemini-4-hydrogen-low"),
     "balanced": os.environ.get("AGY_MODEL_BALANCED", "gemini-4-hydrogen-medium"),
     "deep": os.environ.get("AGY_MODEL_DEEP", "gemini-4-carbon-high"),
 }
@@ -292,9 +290,6 @@ async def call_antigravity_cli(
         }
     except Exception as e:
         logger.error(f"Antigravity execution failed: {e}")
-        if OLLAMA_BASE_URL:
-            logger.warning("Falling back to Ollama engine...")
-            return await call_ollama_chat(task_id, agent_name, messages, tools, max_tokens, temperature)
         duration_ms = int((time.time() - start_ts) * 1000)
         return {
             "content": f"Antigravity Error: {str(e)}",
@@ -302,60 +297,6 @@ async def call_antigravity_cli(
             "metrics": log_token_usage(task_id, agent_name, chosen_model, 0, 0, 0.0, duration_ms),
             "streamed_to_ui": False,
         }
-
-
-async def call_ollama_chat(
-    task_id: str,
-    agent_name: str,
-    messages: List[Dict[str, Any]],
-    tools: Optional[List[Dict[str, Any]]] = None,
-    max_tokens: int = 2000,
-    temperature: float = 0.1,
-) -> Dict[str, Any]:
-    start_ts = time.time()
-    payload: Dict[str, Any] = {
-        "model": DEFAULT_MODEL,
-        "messages": messages,
-        "stream": False,
-        "keep_alive": "24h",
-        "options": {"temperature": temperature, "num_predict": max_tokens},
-    }
-    if tools:
-        payload["tools"] = tools
-
-    try:
-        async with httpx.AsyncClient(timeout=180.0) as client:
-            resp = await client.post(f"{OLLAMA_BASE_URL}/api/chat", json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-    except Exception as e:
-        duration_ms = int((time.time() - start_ts) * 1000)
-        return {
-            "content": f"LLM Error: {str(e)}",
-            "tool_calls": [],
-            "metrics": log_token_usage(task_id, agent_name, DEFAULT_MODEL, 0, 0, 0.0, duration_ms),
-            "streamed_to_ui": False,
-        }
-
-    duration_ms = int((time.time() - start_ts) * 1000)
-    msg = data.get("message") or {}
-    content = msg.get("content", "") or ""
-    tool_calls = msg.get("tool_calls", []) or []
-    prompt_tokens = int(data.get("prompt_eval_count") or 0)
-    completion_tokens = int(data.get("eval_count") or 0)
-    eval_duration_ns = int(data.get("eval_duration") or 0)
-    tok_per_sec = (completion_tokens / (eval_duration_ns / 1e9)) if eval_duration_ns > 0 else 0.0
-
-    metrics = log_token_usage(
-        task_id=task_id,
-        agent_name=agent_name,
-        model=DEFAULT_MODEL,
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-        tokens_per_sec=tok_per_sec,
-        duration_ms=duration_ms,
-    )
-    return {"content": content, "tool_calls": tool_calls, "metrics": metrics, "streamed_to_ui": False}
 
 
 async def call_llm_chat(
@@ -376,7 +317,7 @@ async def call_llm_chat(
             resolved_agy = candidate
             break
 
-    if AGENT_BACKEND == "antigravity" and resolved_agy:
+    if resolved_agy:
         model_name = MODEL_TIERS.get(model_tier, model_tier) if model_tier else select_model_tier(agent_name=agent_name)
         return await call_antigravity_cli(
             task_id=task_id,
@@ -392,11 +333,10 @@ async def call_llm_chat(
             on_thinking_delta=on_thinking_delta,
         )
 
-    return await call_ollama_chat(
-        task_id=task_id,
-        agent_name=agent_name,
-        messages=messages,
-        tools=tools,
-        max_tokens=max_tokens,
-        temperature=temperature,
-    )
+    logger.error("Antigravity CLI binary not found (Ollama has been retired).")
+    return {
+        "content": "LLM Error: Antigravity CLI binary not found.",
+        "tool_calls": [],
+        "metrics": log_token_usage(task_id, agent_name, "unavailable", 0, 0, 0.0, 0),
+        "streamed_to_ui": False,
+    }

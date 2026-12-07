@@ -11,7 +11,7 @@ Welcome to **Casa-poki**, a modular infrastructure and homelab architecture powe
 4. [Service Catalog & Deep Dives](#4-service-catalog--deep-dives)
    - [Reverse Proxy & Ingress (`nginx`, `cloudflared`)](#reverse-proxy--ingress)
    - [CRM Stack (`twenty`, `relaticle`, `postgres-db`)](#crm-stack)
-   - [Automation & AI Stack (`ai/n8n`, `agents`, `ollama`)](#automation--ai-stack)
+   - [Automation & AI Stack (`agents`, `postiz`)](#automation--ai-stack)
    - [Web Platforms (`real-estate`, `checkin`)](#web-platforms)
    - [Observability & Monitoring (`monitor`)](#observability--monitoring)
    - [Network & Home Infrastructure (`adguard`, `habridge`, `mic-bridge`)](#network--home-infrastructure)
@@ -54,7 +54,6 @@ flowchart TB
             TwentyDB["twenty-postgres<br/>(Twenty Data Store)"]
             RedisTwenty["twenty-redis"]
             RedisRelaticle["crm-redis"]
-            Ollama["ollama<br/>(Local LLM Inference)"]
         end
 
         subgraph Infrastructure["Infrastructure & Monitoring"]
@@ -110,7 +109,6 @@ Casa-poki enforces total physical separation between application code, applicati
   | `tank/monitor` | Uptime Kuma and Beszel metric stores and monitoring history |
   | `tank/n8n` | n8n workflow execution database, custom nodes, and file storage |
   | `tank/npm` | Nginx reverse proxy configuration and automated SSL certificates |
-  | `tank/ollama` | Local LLM weights and neural model configurations |
   | `tank/postgres-db` | PostgreSQL 17 relational database files |
   | `tank/re_office_data`| Office 365 synchronization state and cached tokens |
   | `tank/relaticle` | Relaticle CRM file storage, OAuth keys, and Redis state |
@@ -179,8 +177,6 @@ Casa-poki relies on native, block-level ZFS replication to a dedicated secondary
   - Equipped with embedded `sqlite-vec` vector memory, episodic `social_feedback_memory`, prioritized vetted WA RSS feed registry (`social_rss_feeds` & `social_rss_items`), Playwright/Chromium bespoke visual rendering, and v3 systemd timers (`social-rss-gather.timer` 2× daily at 08:00 & 15:30 PT & `social-ig-cadence-check.timer` Tue/Fri 11:00 AM PT).
 - **`postiz`** (`postiz/`):
   - Self-hosted social media scheduler & analytics engine hosted at `https://postiz.lokeshchanana.com` (`postiz:4007`, PostgreSQL, Redis, Temporal) paired with `checkin-app` Social Studio (`https://checkin.lokeshchanana.com/?tab=social`) under a strict human-in-the-loop approval gate (plus automated Google Business Profile Drive export to `Casa-Poki GBP Ready To Post` for Gemini Web).
-- **`ollama`** (`ollama/`):
-  - Local GPU/CPU neural network inference server hosting private language models for CRM categorization and extraction.
 
 ### Web Platforms
 - **`real-estate`** (`real-estate/`):
@@ -230,7 +226,6 @@ Casa-poki relies on native, block-level ZFS replication to a dedicated secondary
 | **8096** | `bigcapital-proxy` | Bigcapital Core Accounting UI & API | Cloudflare Tunnel / `finance.lokeshchanana.com` |
 | **8098** | `beszel` | System Metrics Hub | Cloudflare Tunnel / Metrics Subdomain |
 | **9123** | `habridge` | Smart Home Bridge | Local LAN Only |
-| **11434**| `ollama` | Local AI Inference | Local LAN / Internal Docker Network |
 | **45876**| `beszel-agent` | Metric Collector Daemon | Host Internal Loopback |
 
 ---

@@ -207,7 +207,6 @@ COMPOSE_DIRS=(
   "twenty"
   "relaticle"
   "monitor"
-  "ollama"
   "adguard"
   "habridge"
   "nginx"

@@ -26,7 +26,6 @@ MONITOR_TO_CONTAINER_MAP = {
     "beszel metrics hub": "beszel",
     "uptime kuma monitor": "uptime-kuma",
     "agent hub api": "agent-hub",
-    "local ai inference (ollama)": "ollama",
     "postgresql 17 database": "postgres",
     "adguard home": "adguardhome-adguardhome-1",
     "bigcapital accounting": "bigcapital-server",

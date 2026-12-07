@@ -32,6 +32,7 @@ from PIL import Image
 import pytesseract
 
 from bigcapital_tools import bigcapital_client
+from llm_gateway import call_llm_chat
 from state_store import (
     get_processed_email_bill,
     get_tax_audit_entry,
@@ -51,8 +52,6 @@ IMAP_PORT = int(os.environ.get("MAIL_IMAP_PORT", "993"))
 IMAP_USER = os.environ.get("MAIL_IMAP_USER", "lokesh@lokeshchanana.com")
 IMAP_PASSWORD = os.environ.get("MAIL_IMAP_PASSWORD", "").strip("\"'").replace(" ", "")
 BILLING_ALIAS = os.environ.get("MAIL_BILLING_ALIAS", "billing@lokeshchanana.com").lower()
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://192.168.1.240:11434").rstrip("/")
-OLLAMA_BILL_MODEL = os.environ.get("OLLAMA_BILL_MODEL", "qwen2.5:3b")
 
 # Strict Exclusion Lists for Real Estate Transaction Paperwork & 2FA Codes
 EXCLUDED_SENDERS = [
@@ -649,8 +648,8 @@ async def _llm_extract_operating_bill(
     has_pdf_attachment: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """
-    Universal fallback extractor using local Ollama for forwarded or new-vendor
-    operating expense bills sent to billing@lokeshchanana.com.
+    Universal fallback extractor using Antigravity CLI (fast tier) for forwarded or
+    new-vendor operating expense bills sent to billing@lokeshchanana.com.
     """
     orig_date = _extract_original_date(subject, body_text, attachments_text)
     snippet = f"From: {sender}\nSubject: {subject}\n\nBody:\n{_clean_invisible_and_urls(body_text)[:2500]}\n\nAttachments:\n{attachments_text[:2500]}"
@@ -672,14 +671,25 @@ async def _llm_extract_operating_bill(
     )
 
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(
-                f"{OLLAMA_BASE_URL}/api/generate",
-                json={"model": OLLAMA_BILL_MODEL, "prompt": prompt, "format": "json", "stream": False},
-            )
-            if resp.status_code != 200:
-                return None
-            data = json.loads(resp.json().get("response", "{}"))
+        res = await call_llm_chat(
+            task_id=f"bill-extract-{re.sub(r'[^a-zA-Z0-9_-]', '', str(msg_id))[:24]}",
+            agent_name="finance",
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=800,
+            temperature=0.0,
+            model_tier="fast",
+        )
+        raw_content = (res.get("content") or "").strip()
+        if not raw_content:
+            return None
+        fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw_content, re.DOTALL)
+        if fence:
+            raw_content = fence.group(1)
+        else:
+            start_i, end_i = raw_content.find("{"), raw_content.rfind("}")
+            if start_i != -1 and end_i > start_i:
+                raw_content = raw_content[start_i : end_i + 1]
+        data = json.loads(raw_content)
     except Exception as e:
         logger.warning(f"LLM bill extraction failed for '{subject}': {e}")
         return None

@@ -32,8 +32,7 @@ logger = logging.getLogger("agent_orchestrator")
 
 AGENT_BACKEND = os.environ.get("AGENT_BACKEND", "antigravity").lower()
 AGY_PATH = os.environ.get("AGY_PATH", "/usr/local/bin/agy")
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://192.168.1.240:11434")
-DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "crm-qwen:3b")
+DEFAULT_MODEL = os.environ.get("AGY_MODEL_BALANCED", "gemini-4-hydrogen-medium")
 DEFAULT_TASK_BUDGET = int(os.environ.get("TASK_TOKEN_BUDGET", "250000"))
 
 
@@ -332,7 +331,6 @@ from hooks import pre_tool_use_hook
 from llm_gateway import (
     call_antigravity_cli,
     call_llm_chat,
-    call_ollama_chat,
     parse_antigravity_output,
     select_model_tier,
 )

@@ -22,6 +22,7 @@ DEFAULT_NOTIFICATION_ID = 1
 
 RETIRED_MONITOR_NAMES = [
     "n8n Automation Engine",
+    "Local AI Inference (Ollama)",
 ]
 
 DESIRED_MONITORS: List[Dict[str, Any]] = [
@@ -36,7 +37,6 @@ DESIRED_MONITORS: List[Dict[str, Any]] = [
     {"name": "Casa-Poki SSH", "type": "port", "hostname": "192.168.1.240", "port": 22},
     {"name": "Real Estate Website (Dev)", "type": "http", "url": "https://dev.lokeshchanana.com/"},
     {"name": "Open House Check-in App", "type": "http", "url": "https://checkin.lokeshchanana.com/"},
-    {"name": "Local AI Inference (Ollama)", "type": "http", "url": "http://192.168.1.240:11434/"},
     {"name": "Agent Hub API", "type": "http", "url": "http://192.168.1.240:8094/docs"},
     {"name": "PostgreSQL 17 Database", "type": "port", "hostname": "192.168.1.240", "port": 5432},
     {"name": "NFS Backup Server (Ping)", "type": "ping", "hostname": "192.168.1.250"},
