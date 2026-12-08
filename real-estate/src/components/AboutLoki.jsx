@@ -13,7 +13,7 @@ export default function AboutLoki() {
           <div className="lg:col-span-5 relative">
             <div className="relative rounded-3xl overflow-hidden border-2 border-cyan/30 shadow-2xl bg-white dark:bg-navy-900 p-3">
               <img 
-                src="/media_1788298898972.png" 
+                src="/media_1788298898972.webp" 
                 alt="Lokesh Chanana (Loki) - Real Estate Agent" 
                 className="w-full h-[520px] object-cover object-top rounded-2xl"
               />
