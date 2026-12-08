@@ -1,0 +1,6 @@
+# Single-node homelab tuning: reduce task-queue partitions from default 4 to 1
+# to cut idle polling churn across Postiz's ~35 social provider queues.
+matching.numTaskqueueReadPartitions:
+  - value: 1
+matching.numTaskqueueWritePartitions:
+  - value: 1

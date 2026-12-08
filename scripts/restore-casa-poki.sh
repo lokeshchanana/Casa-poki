@@ -66,6 +66,14 @@ systemctl enable --now docker
 usermod -aG docker "${TARGET_USER}"
 log_ok "System packages installed and Docker daemon active."
 
+# Cap ZFS ARC to 6 GiB so kernel cache does not push containers into swap
+echo "options zfs zfs_arc_max=6442450944" > /etc/modprobe.d/zfs.conf
+if [ -w /sys/module/zfs/parameters/zfs_arc_max ]; then
+  echo 6442450944 > /sys/module/zfs/parameters/zfs_arc_max || true
+fi
+update-initramfs -u >/dev/null 2>&1 || true
+log_ok "ZFS ARC capped to 6 GiB (/etc/modprobe.d/zfs.conf)."
+
 # ------------------------------------------------------------------------------
 # STEP 3: Setup or Recover ZFS Tank
 # ------------------------------------------------------------------------------

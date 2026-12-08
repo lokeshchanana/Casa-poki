@@ -78,6 +78,9 @@ services:
       POSTGRES_PWD: "${POSTGRES_PASSWORD}"
       POSTGRES_SEEDS: postiz-postgres
       SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES: "true"
+      LOG_LEVEL: "warn"
+    volumes:
+      - ./temporal-dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro
     healthcheck:
       test: ["CMD-SHELL", "temporal operator cluster health --address postiz-temporal:7233 || exit 1"]
       interval: 10s
