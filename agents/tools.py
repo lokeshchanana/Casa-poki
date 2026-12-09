@@ -1077,9 +1077,11 @@ TOOL_SCHEMAS = [
 from social_tools import SOCIAL_TOOL_DEFINITIONS, execute_social_tool
 from workspace_tools import WORKSPACE_TOOL_DEFINITIONS, execute_workspace_tool
 from seo_tools import SEO_TOOL_DEFINITIONS, execute_seo_tool
+from rezen_tools import REZEN_TOOL_DEFINITIONS, execute_rezen_tool
 TOOL_SCHEMAS.extend(SOCIAL_TOOL_DEFINITIONS)
 TOOL_SCHEMAS.extend(WORKSPACE_TOOL_DEFINITIONS)
 TOOL_SCHEMAS.extend(SEO_TOOL_DEFINITIONS)
+TOOL_SCHEMAS.extend(REZEN_TOOL_DEFINITIONS)
 
 
 # =============================================================================
@@ -2737,6 +2739,12 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             res["raw_payload_sent"] = args
             return res
 
+        elif name.startswith("rezen_"):
+            res = await execute_rezen_tool(name, args)
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
+            res["raw_payload_sent"] = args
+            return res
+
         elif name == "web_search":
             from web_research import web_search as _web_search
             res = await _web_search(args.get("query", ""), max_results=int(args.get("max_results") or 5))
@@ -3345,6 +3353,38 @@ def format_tool_result(tool_name: str, result: Dict[str, Any], args: Dict[str, A
             lines.append("**Activity Logs:**")
             for log_item in logs:
                 lines.append(f"- {log_item}")
+        return "\n".join(lines)
+
+    if tool_name == "rezen_sync_crm":
+        alerts = result.get("deadline_alerts") or []
+        tr = result.get("track_record") or {}
+        lines = [
+            f"### 🏠 reZEN → Twenty CRM Sync Complete\n"
+            f"- **Open Deals:** `{result.get('open_count', 0)}` | **Closed Deals:** `{result.get('closed_count', 0)}`\n"
+            f"- **Synced to Twenty CRM:** `{result.get('synced_to_twenty', 0)}`\n"
+            f"- **Track Record Export:** `{tr.get('closedCount', 0)}` closed, `${tr.get('totalVolume', 0):,.0f}` volume\n"
+        ]
+        if alerts:
+            lines.append("**Upcoming Deadlines / Compliance Alerts:**")
+            for a in alerts:
+                lines.append(f"- [{a.get('urgency')}] {a.get('property_address')} ({a.get('type')})")
+        return "\n".join(lines)
+
+    if tool_name in ("rezen_financial_summary", "rezen_reconcile_bigcapital"):
+        cur = result.get("current_year") or {}
+        all_t = result.get("all_time") or {}
+        cap = result.get("cap") or {}
+        lines = [
+            f"### 💰 Real Broker (reZEN) Financial & Cap Summary\n"
+            f"- **Current Year Gross / Net:** `${cur.get('gross_commission', 0):,.2f}` / `${cur.get('net_commission', 0):,.2f}`\n"
+            f"- **All-Time Gross / Net:** `${all_t.get('gross_commission', 0):,.2f}` / `${all_t.get('net_commission', 0):,.2f}` (`{all_t.get('num_transactions', 0)}` tx)\n"
+            f"- **Cap Progress:** `${cap.get('cap_paid', 0):,.2f}` / `${cap.get('cap_amount', 0):,.2f}` (Remaining: `${cap.get('cap_remaining', 0):,.2f}`, Anniversary: `{cap.get('anniversary_date')}`)\n"
+        ]
+        if tool_name == "rezen_reconcile_bigcapital":
+            lines.append(
+                f"- **Bigcapital Reconciliation:** `{result.get('matched_count', 0)}` matched, "
+                f"`{result.get('missing_in_bigcapital_count', 0)}` missing in Bigcapital"
+            )
         return "\n".join(lines)
 
     return f"```json\n{json.dumps(result, indent=2)}\n```"

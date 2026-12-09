@@ -111,6 +111,7 @@ def on_startup() -> None:
     asyncio.create_task(_email_lifecycle_scheduler_loop())
     asyncio.create_task(_dream_loop_scheduler_loop())
     asyncio.create_task(_seo_weekly_audit_loop())
+    asyncio.create_task(_rezen_sync_scheduler_loop())
 
 
 async def _seo_weekly_audit_loop() -> None:
@@ -193,6 +194,39 @@ async def _post_close_scheduler_loop() -> None:
         except Exception as e:
             pass
         await asyncio.sleep(3600)
+
+
+async def _rezen_sync_scheduler_loop() -> None:
+    """
+    Background worker that runs every 6 hours to sync Real Broker (reZEN)
+    transactions into Twenty CRM, check closing deadlines, and refresh
+    lokeshchanana.com track record stats.
+    """
+    import rezen_tools
+
+    await asyncio.sleep(60)
+    while True:
+        try:
+            await rezen_tools.sync_rezen_to_twenty()
+        except Exception as exc:
+            print(f"[rezen_sync] error: {exc}")
+        await asyncio.sleep(6 * 3600)
+
+
+@app.post("/api/manager/rezen/sync")
+async def trigger_rezen_sync() -> dict:
+    import rezen_tools
+
+    return await rezen_tools.sync_rezen_to_twenty()
+
+
+@app.get("/api/manager/rezen/financials")
+async def get_rezen_financials(reconcile: bool = False) -> dict:
+    import rezen_tools
+
+    if reconcile:
+        return await rezen_tools.reconcile_rezen_with_bigcapital()
+    return await rezen_tools.get_rezen_financial_summary()
 
 
 @app.get("/api/manager/health")

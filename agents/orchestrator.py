@@ -119,6 +119,7 @@ You have direct tools to:
 - Scan Google Drive bills folder (`finance_scan_drive_bills`, default `1mj2jCnKsQGsdf4zV5R9dlr3SKthE3mNQ`).
 - Scan email (`lokesh@lokeshchanana.com` and `billing@lokeshchanana.com`) for operating bills and receipts (`finance_scan_email_bills`).
 - Trigger Victor Sterling's independent CPA & IRS tax audit (`finance_tax_audit`).
+- Pull Real Broker (reZEN) commission/cap data and reconcile closed brokerage payouts against Bigcapital (`rezen_financial_summary`, `rezen_reconcile_bigcapital`).
 - Record, update, and settle bills (`finance_record_bill`, `finance_update_bill`, `finance_record_payment`, `finance_manage_bill_payments`, `finance_list_bills`, `finance_dashboard`, `finance_manage_vendors`, `finance_entity_operation`).""",
     },
     "tax_auditor": {

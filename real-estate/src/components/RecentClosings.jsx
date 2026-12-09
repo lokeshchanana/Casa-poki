@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Calendar, Bed, Bath, Square, CheckCircle2, ArrowUpRight } from 'lucide-react';
 
@@ -43,6 +43,29 @@ const RECENT_CLOSINGS = [
 ];
 
 export default function RecentClosings() {
+  const [trackRecord, setTrackRecord] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/rezen_track_record.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && typeof data.closedCount === 'number') {
+          setTrackRecord(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const formatVolume = (vol) => {
+    if (!vol || vol <= 0) return null;
+    if (vol >= 1_000_000) return `$${(vol / 1_000_000).toFixed(1)}M+`;
+    return `$${Math.round(vol / 1000)}K+`;
+  };
+
   return (
     <section
       id="closings"
@@ -58,9 +81,24 @@ export default function RecentClosings() {
               Recent Closings
             </h2>
           </div>
-          <p className="text-charcoal-light dark:text-silver-dark text-sm max-w-sm">
-            Real Greater Seattle &amp; South Sound buyers guided from first tour to keys in hand.
-          </p>
+          <div className="flex flex-col items-start md:items-end gap-3 max-w-sm">
+            {trackRecord && trackRecord.closedCount > 0 && (
+              <div className="inline-flex flex-wrap items-center gap-3 px-3.5 py-2 bg-white dark:bg-charcoal-dark border border-silver/30 dark:border-silver/20 text-xs font-semibold text-charcoal dark:text-silver">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  {trackRecord.closedCount} Verified Closings
+                </span>
+                {formatVolume(trackRecord.totalVolume) && (
+                  <span className="text-charcoal-light dark:text-silver-dark border-l border-silver/30 pl-3">
+                    {formatVolume(trackRecord.totalVolume)} Volume
+                  </span>
+                )}
+              </div>
+            )}
+            <p className="text-charcoal-light dark:text-silver-dark text-sm">
+              Real Greater Seattle &amp; South Sound buyers guided from first tour to keys in hand.
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
