@@ -208,7 +208,18 @@ def query_memories(
 
         # Sort by lowest distance
         results.sort(key=lambda x: x["distance"])
-        return results[:top_k]
+        top_results = results[:top_k]
+
+        if top_results:
+            top_ids = [item["id"] for item in top_results]
+            ph = ",".join("?" for _ in top_ids)
+            with conn:
+                conn.execute(
+                    f"UPDATE agent_memories SET use_count = COALESCE(use_count, 0) + 1 WHERE id IN ({ph})",
+                    top_ids,
+                )
+
+        return top_results
 
     except Exception as e:
         logger.error(f"Vector search failed: {e}")

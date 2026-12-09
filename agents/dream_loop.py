@@ -27,6 +27,31 @@ logger = logging.getLogger("dream_loop")
 
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 
+_AGENT_ID_ALIASES: Dict[str, str] = {
+    "hannah reed": "homeassistant",
+    "audrey chen": "auditor",
+    "elena vance": "trainer",
+    "miles miller": "intake",
+    "silas drake": "mailman",
+    "fiona banks": "finance",
+    "victor sterling": "tax_auditor",
+    "ian torres": "it",
+    "maya lin": "marketing",
+    "chloe park": "content_producer",
+    "priya nair": "social_ops",
+    "devon brooks": "social_scout",
+    "carter reed": "cma",
+    "nadia kapoor": "avatar_artist",
+    "samira patel": "seo_strategist",
+    "noah lindqvist": "gbp_local",
+    "marcus vance": "manager",
+}
+
+
+def _normalize_agent_id(raw_id: str) -> str:
+    cleaned = (raw_id or "").strip()
+    return _AGENT_ID_ALIASES.get(cleaned.lower(), cleaned)
+
 
 def seconds_until_next_run(target_hour: int = 2, target_minute: int = 30) -> float:
     """Returns seconds until the next 02:30 AM America/Los_Angeles occurrence."""
@@ -211,7 +236,7 @@ async def _auditor_evaluate_executions(audit: Dict[str, Any]) -> List[Dict[str, 
         )
         return [
             {
-                "agent_id": str(item["agent_id"]).strip(),
+                "agent_id": _normalize_agent_id(str(item["agent_id"])),
                 "what_went_well": str(item.get("what_went_well") or "").strip(),
                 "what_could_improve": str(item.get("what_could_improve") or "").strip(),
             }
@@ -266,12 +291,12 @@ async def _trainer_reinforce_and_plan(evaluations: List[Dict[str, str]]) -> Dict
         if not isinstance(parsed, dict):
             return {"reinforcements": [], "improvement_plans": []}
         reinf = [
-            {"agent_id": str(x["agent_id"]).strip(), "rule": str(x["rule"]).strip()[:240]}
+            {"agent_id": _normalize_agent_id(str(x["agent_id"])), "rule": str(x["rule"]).strip()[:240]}
             for x in (parsed.get("reinforcements") or [])
             if isinstance(x, dict) and x.get("agent_id") and x.get("rule")
         ][:3]
         plans = [
-            {"agent_id": str(x["agent_id"]).strip(), "plan": str(x["plan"]).strip()[:260]}
+            {"agent_id": _normalize_agent_id(str(x["agent_id"])), "plan": str(x["plan"]).strip()[:260]}
             for x in (parsed.get("improvement_plans") or [])
             if isinstance(x, dict) and x.get("agent_id") and x.get("plan")
         ][:4]
@@ -308,7 +333,7 @@ def _persist_trainer_outcomes(outcomes: Dict[str, List[Dict[str, str]]]) -> Dict
 
         with sconn:
             for item in reinforcements:
-                ag, rule = item["agent_id"], item["rule"]
+                ag, rule = _normalize_agent_id(item["agent_id"]), item["rule"]
                 if (ag, rule) not in existing_vecs:
                     vector_memory.store_memory(
                         agent_id=ag,
@@ -320,7 +345,7 @@ def _persist_trainer_outcomes(outcomes: Dict[str, List[Dict[str, str]]]) -> Dict
                     reinforced += 1
 
             for item in plans:
-                ag, plan = item["agent_id"], item["plan"]
+                ag, plan = _normalize_agent_id(item["agent_id"]), item["plan"]
                 if (ag, plan) not in existing_vecs:
                     vector_memory.store_memory(
                         agent_id=ag,

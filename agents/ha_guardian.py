@@ -83,12 +83,19 @@ CRITICAL_DOMAINS = {
     "automation",
 }
 
-# Benign transient/mobile patterns excluded from critical unavailable alerts
+# Benign transient/mobile/idle-media/device-setting patterns excluded from critical unavailable alerts
 BENIGN_PATTERNS = (
     "_identify_",
     "pixel_",
     "motorola_",
     "favorite_current_song",
+    "media_player.living_room_tv",
+    "media_player.xbox",
+    "media_player.google_tv",
+    "_cam_",
+    "roborock_",
+    "magwled_",
+    "first_led_hardware_instance",
 )
 
 # Rate limiting for auto-remediation

@@ -23,6 +23,8 @@ MONITOR_TO_CONTAINER_MAP = {
     "n8n automation engine": "n8n",
     "open house check-in app": "checkin-app",
     "real estate website (dev)": "real-estate-dev",
+    "real estate website (prod)": "real-estate",
+    "casa-poki gateway": "cloudflared",
     "beszel metrics hub": "beszel",
     "uptime kuma monitor": "uptime-kuma",
     "agent hub api": "agent-hub",
@@ -188,8 +190,8 @@ def restart_container(container_name: str) -> Dict[str, Any]:
             "error": f"Rate limit reached: '{container_name}' has been restarted {len(history)} times in the last 15 minutes. Halting to avoid boot loops.",
         }
 
-    # Execute restart
-    res = docker_api_request("POST", f"/containers/{container_name}/restart?t=10")
+    # Execute restart with generous timeout (Docker stop grace t=10 + startup/healthcheck)
+    res = docker_api_request("POST", f"/containers/{container_name}/restart?t=10", timeout=45.0)
     if res.get("ok"):
         history.append(now)
         _RESTART_HISTORY[container_name] = history
