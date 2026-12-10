@@ -152,13 +152,19 @@ async def run_editorial_council(
         )
     items_str = "\n\n---\n\n".join(items_block)
 
-    ig_remaining = max(0, 3 - ig_posts_last_7d)
+    ig_budget = social_tools.get_weekly_ig_budget()
+    ig_remaining = max(0, ig_budget - ig_posts_last_7d)
+    ig_note = (
+        "No weekend open houses / IG Home Tour video this week — use full 3-post IG budget (no open house GBP post needed)."
+        if ig_budget >= 3
+        else "Reserve room for 1–2 manual House Tour videos (2 AI IG posts + House Tours)."
+    )
     if use_agy:
         prompt = f"""You are the Social Media Editorial Council for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC serving Washington State — specifically King, Pierce, Thurston, and Snohomish counties.
 Team members deciding together: Devon Brooks (RSS Content Gatherer), Maya Reyes (Creative Copy), Audrey Chen (Fact-Checker & Channel Critic), Nadia Kapoor (Avatars & Loki/Poki Photos), Leo Bennett (Visual Designer), Priya Nair (Cadence Strategist).
 
 Today's UTC date: {today_str}.
-Current Instagram 7-day post count: {ig_posts_last_7d} (Target cadence: 2–3 IG posts/week; remaining normal slots this week: {ig_remaining}. Exceed 3/week ONLY if a story has importance_score >= 9.0!).
+Current Instagram 7-day post count: {ig_posts_last_7d} (Weekly AI IG cap: {ig_budget}; remaining normal slots this week: {ig_remaining}. {ig_note} Exceed 3/week ONLY if a story has importance_score >= 9.0!).
 Threads cadence (replaces paused X / Twitter): FLUID — post as many or as few short-form updates as genuinely add value (0 if nothing strong; multiple if strong fresh news!).
 
 CHANNEL BEST PRACTICES:
@@ -1020,14 +1026,16 @@ async def run_ig_cadence_reminder_check(
     """
     social_db.init_social_db()
     ig_7d = social_db.count_recent_instagram_posts(days=7)
-    if ig_7d >= target_min_per_week:
+    effective_target = max(target_min_per_week, social_tools.get_weekly_ig_budget())
+    if ig_7d >= effective_target:
         return {
             "ok": True,
             "mode": "ig_cadence_check",
             "action": "SKIP_ON_TARGET",
             "ig_posts_last_7d": ig_7d,
+            "weekly_ig_target": effective_target,
             "posts_created": [],
-            "note": f"Already at {ig_7d} Instagram posts in the last 7 days (target 2–3/wk). No reminder post needed.",
+            "note": f"Already at {ig_7d} Instagram posts in the last 7 days (target {effective_target}/wk). No reminder post needed.",
         }
 
     # Check if an unused fresh vetted WA market RSS story is available first

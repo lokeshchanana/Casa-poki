@@ -329,6 +329,14 @@ def pick_visual_asset_v2(
 
 PT_TZ = ZoneInfo("America/Los_Angeles")
 IG_PLATFORMS = {"instagram_post", "instagram_carousel", "instagram_story", "market_infographic"}
+NO_HOME_TOUR_WEEKS = {(2026, 50)}  # ISO (year, week) with no weekend open houses / IG home tour video
+
+
+def get_weekly_ig_budget(dt: Optional[datetime] = None) -> int:
+    """Return AI-scheduled IG weekly cap (3 when no Home Tour video that week, else 2)."""
+    ref = (dt or datetime.now(PT_TZ)).astimezone(PT_TZ)
+    iso_year, iso_week, _ = ref.isocalendar()
+    return 3 if (iso_year, iso_week) in NO_HOME_TOUR_WEEKS else 2
 
 
 def _parse_iso_pt(ts: Optional[str]) -> Optional[datetime]:
@@ -431,10 +439,12 @@ async def suggest_cadence_slot(post_id: str) -> Dict[str, Any]:
         )
     elif platform in IG_PLATFORMS:
         # 2-3 IG posts/week target; reserve room for 1-2 manual House Tour videos by capping AI-scheduled IG at 2/week
+        # unless that ISO week is in NO_HOME_TOUR_WEEKS (no open house / home tour -> full 3/week AI IG budget).
         # Optimal IG windows: Mon 11:00, Wed 17:00, Fri 12:00, Sat 11:00, Tue 11:30, Thu 17:30 PT
         window_by_wd = {0: (11, 0), 1: (11, 30), 2: (17, 0), 3: (17, 30), 4: (12, 0), 5: (11, 0), 6: (11, 0)}
         cand_slot = None
         week_count_at_cand = 0
+        budget_at_cand = 2
         for day_offset in range(0, 28):
             d = (now_pt + timedelta(days=day_offset)).date()
             hh, mm = window_by_wd[d.weekday()]
@@ -443,21 +453,30 @@ async def suggest_cadence_slot(post_id: str) -> Dict[str, Any]:
                 continue
             iso_year, iso_week, _ = cand.isocalendar()
             week_posts = [dt for dt in occupied_dts if dt.isocalendar()[:2] == (iso_year, iso_week)]
-            if len(week_posts) >= 2:
+            week_budget = get_weekly_ig_budget(cand)
+            if len(week_posts) >= week_budget:
                 continue
             too_close = any(abs((cand - dt).total_seconds()) < 22 * 3600 for dt in occupied_dts)
             if too_close:
                 continue
             cand_slot = cand
             week_count_at_cand = len(week_posts)
+            budget_at_cand = week_budget
             break
         if cand_slot is None:
             cand_slot = (now_pt + timedelta(days=7)).replace(hour=11, minute=0)
         cand = cand_slot
-        rationale = (
-            f"{week_count_at_cand} IG post(s) already scheduled/posted in that week "
-            f"(leaving room for your 1–2 House Tour videos). Next open optimal window: {cand.strftime('%a %b %d at %I:%M %p %Z')}."
-        )
+        if cand.isocalendar()[:2] in NO_HOME_TOUR_WEEKS:
+            rationale = (
+                f"{week_count_at_cand}/{budget_at_cand} IG post(s) scheduled/posted this week "
+                f"(no Home Tour video this week; full 3-post IG budget active). "
+                f"Next open optimal window: {cand.strftime('%a %b %d at %I:%M %p %Z')}."
+            )
+        else:
+            rationale = (
+                f"{week_count_at_cand} IG post(s) already scheduled/posted in that week "
+                f"(leaving room for your 1–2 House Tour videos). Next open optimal window: {cand.strftime('%a %b %d at %I:%M %p %Z')}."
+            )
     elif platform == "gbp_post":
         cand = (now_pt + timedelta(days=1)).replace(hour=9, minute=0)
         for day_offset in range(0, 14):
