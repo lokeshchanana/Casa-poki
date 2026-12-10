@@ -43,6 +43,7 @@ DESIRED_MONITORS: List[Dict[str, Any]] = [
     {"name": "NFS Backup Server (SSH)", "type": "port", "hostname": "192.168.1.250", "port": 22},
     {"name": "Bigcapital Accounting", "type": "http", "url": "http://192.168.1.240:8096/"},
     {"name": "Postiz Social Studio", "type": "http", "url": "http://192.168.1.240:4007/"},
+    {"name": "Printer (Ping)", "type": "ping", "hostname": "192.168.1.233"},
 ]
 
 
