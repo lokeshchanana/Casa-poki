@@ -396,6 +396,16 @@ def _build_maya_prompt(
             "  * Warm neighborly spotlight on a real Western WA local happening, community gem, transit update, or seasonal homeowner tip grounded ONLY in the vetted local source above (cite the source!).",
         ])
 
+    if any(
+        it.get("feed_id") == "feed_down_payment_resource"
+        or it.get("feed_category") == "down_payment_assistance"
+        for it in (rss_items or [])
+    ):
+        channel_rules.extend([
+            "- DOWN PAYMENT ASSISTANCE (DPA) CTA RULE:",
+            "  * Include this exact short eligibility link in `caption` so buyers can check if they qualify: https://is.gd/87LwQs",
+        ])
+
     return f"""You are Maya Reyes, Creative Director & Brand Storyteller for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC (King, Pierce, Thurston & Snohomish Counties, WA).
 
 ABSOLUTE INTEGRITY & ANTI-SLOP RULES:
@@ -708,6 +718,24 @@ async def draft_verify_and_render_post(
         draft["caption"] = social_critic.auto_clean_caption(draft.get("caption", ""), platform=platform)
         draft["hashtags"] = social_critic.trim_hashtags_for_platform(draft.get("hashtags", ""), platform=platform)
 
+        # Guarantee Down Payment Assistance eligibility shortlink is present on DPA posts
+        if any(
+            it.get("feed_id") == "feed_down_payment_resource"
+            or it.get("feed_category") == "down_payment_assistance"
+            for it in rss_items
+        ):
+            dpa_url = "https://is.gd/87LwQs"
+            if dpa_url not in (draft.get("caption") or ""):
+                cta_suffix = f"Check eligibility: {dpa_url}"
+                cap = (draft.get("caption") or "").rstrip()
+                if platform == "twitter":
+                    max_cap = 280 - len(cta_suffix) - 2
+                    if len(cap) > max_cap:
+                        cap = cap[: max(0, max_cap - 1)].rstrip() + "…"
+                    draft["caption"] = f"{cap}\n{cta_suffix}".strip()
+                else:
+                    draft["caption"] = f"{cap}\n\n{cta_suffix}".strip()
+
         # Enforce hard 280-char fit on X/Twitter cleanly if hashtags would overflow
         if platform == "twitter" and draft["hashtags"]:
             if len(f"{draft['caption']} {draft['hashtags']}".strip()) > 280:
@@ -857,7 +885,7 @@ async def _run_rss_editorial_cycle_locked(
 
     # Pull unconsumed VETTED market items (exclude lifestyle pool) and re-check TTL
     now_utc = datetime.now(timezone.utc)
-    raw_vetted = social_db.list_rss_items(vetting_status="VETTED", exclude_lifestyle=True, limit=20)
+    raw_vetted = social_db.list_rss_items(vetting_status="VETTED", exclude_lifestyle=True, limit=60)
     fresh_vetted: List[Dict[str, Any]] = []
     for it in raw_vetted:
         pub_dt = social_research.parse_rss_datetime(it.get("published_at") or "")
@@ -917,8 +945,13 @@ async def _run_rss_editorial_cycle_locked(
 
     ig_count_7d = social_db.count_recent_instagram_posts(days=7)
     recent_styles = social_db.get_recent_visual_styles(limit=5)
+    council_items = list(fresh_vetted[:8])
+    for it in fresh_vetted[8:]:
+        if it.get("feed_id") == "feed_down_payment_resource" and it not in council_items:
+            council_items.append(it)
+            break
     decisions = await run_editorial_council(
-        vetted_items=fresh_vetted[:8],
+        vetted_items=council_items,
         ig_posts_last_7d=ig_count_7d,
         recent_styles=recent_styles,
         use_agy=use_agy,

@@ -93,6 +93,7 @@ CATEGORY_MAX_AGE_HOURS = {
     "real_estate_news": 168,
     "local_news_filtered": 168,
     "market_data": 840,  # 35 days for official NWMLS/WCRER monthly reports
+    "down_payment_assistance": 840,  # 35 days for monthly Down Payment Resource articles
     "western_wa_lifestyle": 240,
 }
 
