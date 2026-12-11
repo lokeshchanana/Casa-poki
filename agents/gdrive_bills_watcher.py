@@ -8,9 +8,13 @@ and records the bills into Bigcapital accounting.
 """
 
 import io
+import json
 import logging
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import urllib.request
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -172,6 +176,92 @@ def extract_text_and_ocr(file_bytes: bytes, file_name: str) -> str:
             logger.error(f"Failed to process image {file_name}: {img_err}")
 
     return "\n\n".join(extracted_text)
+
+
+def _has_native_pdf_text(file_bytes: bytes) -> bool:
+    """Returns True if the PDF contains selectable native text (not purely scanned images)."""
+    if not file_bytes.startswith(b"%PDF"):
+        return False
+    try:
+        reader = PdfReader(io.BytesIO(file_bytes))
+        return any((p.extract_text() or "").strip() for p in reader.pages)
+    except Exception:
+        return False
+
+
+def extract_receipt_with_vision(file_bytes: bytes, file_name: str) -> Optional[Dict[str, Any]]:
+    """
+    Fallback vision extractor using `agy` (Gemini Vision) for scanned PDFs/images
+    where Tesseract OCR fails to parse subtotal, tax, or total accurately.
+    """
+    agy_bin = shutil.which("agy")
+    if not agy_bin:
+        logger.warning("agy CLI not found; skipping Vision receipt fallback.")
+        return None
+
+    ext = os.path.splitext(file_name)[1].lower()
+    if ext not in (".pdf", ".png", ".jpg", ".jpeg", ".webp"):
+        ext = ".pdf" if file_bytes.startswith(b"%PDF") else ".png"
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            tmp.write(file_bytes)
+            tmp_path = tmp.name
+
+        prompt = (
+            f"Read {tmp_path} and extract ONLY a JSON object with keys: "
+            "vendor (string), bill_date (YYYY-MM-DD), subtotal (float or null), "
+            "tax (float or null), total (float), payment_method (string or null), "
+            "reference_no (string or null), items_summary (string). "
+            "Use the final post-tax total charged to the card/payment method. "
+            "Return raw JSON only."
+        )
+        proc = subprocess.run(
+            [
+                agy_bin,
+                "-p",
+                prompt,
+                "--output-format",
+                "json",
+                "--model",
+                os.environ.get("AGY_MODEL_FAST", "gemini-4-hydrogen-low"),
+                "--disable-slash-commands",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            logger.warning(f"Vision fallback failed for {file_name}: {proc.stderr[:300]}")
+            return None
+
+        outer = json.loads(proc.stdout)
+        raw_resp = (outer.get("response") or "").strip()
+        raw_resp = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_resp, flags=re.IGNORECASE).strip()
+        data = json.loads(raw_resp)
+        total = float(data.get("total") or 0.0)
+        if total <= 0:
+            return None
+
+        sub = data.get("subtotal")
+        tax = data.get("tax")
+        if sub is not None and tax is not None:
+            sub_f, tax_f = float(sub), float(tax)
+            if abs(round(sub_f + tax_f, 2) - round(total, 2)) <= 0.05:
+                data["subtotal"] = round(sub_f, 2)
+                data["tax"] = round(tax_f, 2)
+        data["total"] = round(total, 2)
+        return data
+    except Exception as e:
+        logger.warning(f"Vision receipt fallback error for {file_name}: {e}")
+        return None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 def parse_bill_details(ocr_text: str, file_name: str, file_id: str) -> Dict[str, Any]:
@@ -552,6 +642,30 @@ async def scan_and_ingest_drive_bills(
             ocr_text = extract_text_and_ocr(file_bytes, fname)
             parsed = parse_bill_details(ocr_text, fname, fid)
 
+            # Vision fallback for scanned receipts/images where OCR missed total or tax/subtotal
+            is_scanned = not _has_native_pdf_text(file_bytes)
+            if parsed["amount"] <= 0 or (is_scanned and (parsed.get("subtotal") is None or parsed.get("tax") is None)):
+                logger.info(f"Running Vision receipt fallback for {fname} (OCR amount={parsed['amount']}, scanned={is_scanned})...")
+                vision_data = extract_receipt_with_vision(file_bytes, fname)
+                if vision_data and vision_data.get("total", 0) > 0:
+                    if vision_data.get("vendor"):
+                        parsed["vendor"] = str(vision_data["vendor"]).strip()
+                    if vision_data.get("bill_date") and re.match(r"^\d{4}-\d{2}-\d{2}$", str(vision_data["bill_date"])):
+                        parsed["bill_date"] = vision_data["bill_date"]
+                        parsed["due_date"] = vision_data["bill_date"]
+                    parsed["amount"] = vision_data["total"]
+                    if vision_data.get("subtotal") is not None:
+                        parsed["subtotal"] = vision_data["subtotal"]
+                    if vision_data.get("tax") is not None:
+                        parsed["tax"] = vision_data["tax"]
+                    if vision_data.get("payment_method"):
+                        parsed["payment_method"] = str(vision_data["payment_method"]).strip()
+                    if vision_data.get("reference_no") and not parsed.get("reference_no"):
+                        parsed["reference_no"] = f"GDRIVE-{fid[:12]}"
+                    items_sum = vision_data.get("items_summary") or ""
+                    sub_s = f" Subtotal ${parsed['subtotal']:.2f} + Tax ${parsed['tax']:.2f} = ${parsed['amount']:.2f}." if (parsed.get("subtotal") is not None and parsed.get("tax") is not None) else ""
+                    parsed["note"] = f"Drive receipt ({fname}) - Category: {parsed['category']}. {items_sum}{sub_s}".strip()
+
             if parsed["amount"] <= 0:
                 logger.warning(f"Could not determine valid amount for {fname}. Total was 0.0")
                 record_processed_drive_bill(
@@ -623,6 +737,7 @@ async def scan_and_ingest_drive_bills(
                     content_bytes=file_bytes,
                     ext=".pdf",
                 )
+                default_pm = "Amazon Prime Store Card (****2950)" if "amazon" in parsed["vendor"].lower() else "Card / Auto-Pay"
                 upsert_tax_audit_entry(
                     reference_no=ref_no,
                     vendor_name=parsed["vendor"],
@@ -633,7 +748,7 @@ async def scan_and_ingest_drive_bills(
                     total_amount=parsed["amount"],
                     category=parsed["category"],
                     payment_status="PAID",
-                    payment_method="Amazon Prime Store Card (****2950)",
+                    payment_method=parsed.get("payment_method") or default_pm,
                     bigcapital_bill_id=bill_id,
                     bigcapital_payment_id=pay_id,
                     proof_status="VERIFIED_PDF_RECEIPT",
