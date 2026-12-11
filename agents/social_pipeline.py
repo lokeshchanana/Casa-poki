@@ -122,14 +122,16 @@ async def run_editorial_council(
     ig_posts_last_7d: int,
     recent_styles: List[str],
     use_agy: bool = True,
+    pending_twitter_count: int = 0,
+    twitter_posts_last_7d: int = 0,
 ) -> List[Dict[str, Any]]:
     """
     The Whole Social Media Team (Devon, Maya, Audrey, Nadia, Leo, Priya) reviews fresh
     vetted WA RSS articles and decides for each item:
       - Skip or Cover (silence beats filler!)
-      - Best channel: twitter, instagram_post, instagram_carousel, or both (adapted separately)
-      - Best format: text_only vs visual image (on X), and creative visual approach (on IG)
-      - Exact verified angle + source citation + visual art direction
+      - Best channel: twitter, threads, instagram_post, instagram_carousel, or a mix (adapted separately)
+      - Best format: text_only vs visual image (on X/Threads), and creative visual approach (on IG)
+      - Exact verified angle + source citation + visual art direction + optional target_date (YYYY-MM-DD)
     """
     if not vetted_items:
         return []
@@ -159,20 +161,32 @@ async def run_editorial_council(
         if ig_budget >= 3
         else "Reserve room for 1–2 manual House Tour videos (2 AI IG posts + House Tours)."
     )
+    twitter_queue_note = (
+        "X/TWITTER QUEUE FULL (1 tweet already PENDING_APPROVAL) — DO NOT assign 'twitter' in this run!"
+        if pending_twitter_count >= 1
+        else f"X/TWITTER QUEUE OPEN (0 pending; {twitter_posts_last_7d}/5 weekly target) — you may assign AT MOST 1 high-signal 'twitter' post."
+    )
     if use_agy:
         prompt = f"""You are the Social Media Editorial Council for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC serving Washington State — specifically King, Pierce, Thurston, and Snohomish counties.
 Team members deciding together: Devon Brooks (RSS Content Gatherer), Maya Reyes (Creative Copy), Audrey Chen (Fact-Checker & Channel Critic), Nadia Kapoor (Avatars & Loki/Poki Photos), Leo Bennett (Visual Designer), Priya Nair (Cadence Strategist).
 
 Today's UTC date: {today_str}.
 Current Instagram 7-day post count: {ig_posts_last_7d} (Weekly AI IG cap: {ig_budget}; remaining normal slots this week: {ig_remaining}. {ig_note} Exceed 3/week ONLY if a story has importance_score >= 9.0!).
-Threads cadence (replaces paused X / Twitter): FLUID — post as many or as few short-form updates as genuinely add value (0 if nothing strong; multiple if strong fresh news!).
+{twitter_queue_note}
+Threads cadence: FLUID — post as many or as few short-form updates as genuinely add value (0 if nothing strong; multiple if strong fresh news!).
 
 CHANNEL BEST PRACTICES:
-- THREADS (use platform key "twitter" in JSON; X/Twitter is paused and dispatches route to @lokeshchanana_re on Threads):
-  * Best for timely market updates, daily mortgage rate shifts, NWMLS stats, county zoning/housing policy, and sharp local reactions.
-  * Team chooses `text_only` when a crisp sharp take lands best on its own, OR `visual_image` when a bespoke stat graphic / chart / visual genuinely makes people stop and expand!
+- X / TWITTER (platform key "twitter"):
+  * Ideal cadence: 4–5 high-signal tweets/week (~1 every 1–2 days). NEVER scheduled; posted immediately when Lokesh approves.
+  * Max 1 pending tweet in queue at a time (if 1 is already pending, skip assigning twitter).
+  * Best for crisp, punchy WA market/rate takes OR relatable realtor / home-buying jokes & witty observations (<=280 chars, 0–2 hashtags, NO Lokesh/Real Broker signature, cite source naturally if citing stats).
+  * If time-sensitive to a specific upcoming date, include `"target_date": "YYYY-MM-DD"`.
+- THREADS (platform key "threads", dispatches to @lokeshchanana_re via Postiz):
+  * Best for timely market updates, daily mortgage rate shifts, NWMLS stats, county zoning/housing policy, conversational local reactions, OR relatable realtor / home-buying humor.
+  * Team chooses `text_only` when a crisp sharp take lands best on its own, OR `bespoke_html`/`ai_generated` when a bespoke stat graphic / chart / visual genuinely makes people stop and expand!
   * Cite the source naturally (e.g., "per NWMLS Oct 2026 report", "via Mortgage News Daily", "per Seattle Times").
-  * Max 280 chars (concise, punchy), 0–2 hashtags, NO Lokesh/Real Broker signature.
+  * Concise (<=280-400 chars), 0–2 hashtags, NO Lokesh/Real Broker signature.
+  * TIME-SENSITIVE DATE RULE: If a Threads post mentions or pertains to a specific upcoming date (e.g. a Fed decision, open house, or deadline on Dec 18), set `"target_date": "YYYY-MM-DD"` so Priya schedules it ON that exact date!
 - INSTAGRAM:
   * Must ALWAYS be visually appealing (NEVER text-only).
   * Best for impactful WA buyer/seller takeaways, county comparisons, NWMLS snapshots, Light Rail/housing changes, and visual explainers worth saving or sharing.
@@ -201,12 +215,13 @@ Respond ONLY with valid JSON matching this schema:
       "rationale": "1-2 sentences explaining why the team chose this channel + format (or why skipped).",
       "assignments": [
         {{
-          "platform": "twitter" | "instagram_post" | "instagram_carousel",
+          "platform": "twitter" | "threads" | "instagram_post" | "instagram_carousel",
           "visual_mode": "text_only" | "bespoke_html" | "animated_avatar" | "real_photo" | "ai_generated",
           "preferred_style": "emerald_swiss_data",
           "avatar_mood": "tablet",
           "photo_subject": "",
           "ai_image_prompt": "",
+          "target_date": "",
           "angle": "Sharp, strictly source-grounded angle for WA buyers/sellers.",
           "source_citation": "Source Name (Date/Month)"
         }}
@@ -221,21 +236,36 @@ Respond ONLY with valid JSON matching this schema:
     # Clean deterministic fallback if agy is offline/unit-testing
     decisions: List[Dict[str, Any]] = []
     ig_planned = 0
+    x_planned = 0
     for idx, it in enumerate(vetted_items[:4]):
         cat = it.get("feed_category", "real_estate_news")
         cite = _format_source_citation([it])
         assignments: List[Dict[str, Any]] = []
         if cat == "mortgage_rates":
             assignments.append({
-                "platform": "twitter",
+                "platform": "threads",
                 "visual_mode": "text_only",
                 "preferred_style": "",
                 "avatar_mood": "",
                 "photo_subject": "",
                 "ai_image_prompt": "",
+                "target_date": "",
                 "angle": f"Timely rate update for WA homebuyers strictly from {cite}.",
                 "source_citation": cite,
             })
+            if pending_twitter_count + x_planned == 0:
+                assignments.append({
+                    "platform": "twitter",
+                    "visual_mode": "text_only",
+                    "preferred_style": "",
+                    "avatar_mood": "",
+                    "photo_subject": "",
+                    "ai_image_prompt": "",
+                    "target_date": "",
+                    "angle": f"Crisp WA rate takeaway strictly from {cite}.",
+                    "source_citation": cite,
+                })
+                x_planned += 1
         elif cat == "market_data" and (ig_posts_last_7d + ig_planned) < 3:
             st = social_html_studio.pick_fresh_visual_style(recent_styles, post_category="market_update")
             assignments.append({
@@ -245,28 +275,34 @@ Respond ONLY with valid JSON matching this schema:
                 "avatar_mood": "tablet",
                 "photo_subject": "",
                 "ai_image_prompt": "",
+                "target_date": "",
                 "angle": f"Visual WA market breakdown grounded in {cite}.",
                 "source_citation": cite,
             })
             ig_planned += 1
             assignments.append({
-                "platform": "twitter",
+                "platform": "threads",
                 "visual_mode": "text_only",
                 "preferred_style": "",
                 "avatar_mood": "",
                 "photo_subject": "",
                 "ai_image_prompt": "",
+                "target_date": "",
                 "angle": f"Quick WA data takeaway citing {cite}.",
                 "source_citation": cite,
             })
         else:
+            plat_choice = "twitter" if (idx == 0 and pending_twitter_count + x_planned == 0) else "threads"
+            if plat_choice == "twitter":
+                x_planned += 1
             assignments.append({
-                "platform": "twitter",
-                "visual_mode": "bespoke_html" if idx % 2 == 1 else "text_only",
+                "platform": plat_choice,
+                "visual_mode": "bespoke_html" if (plat_choice == "threads" and idx % 2 == 1) else "text_only",
                 "preferred_style": social_html_studio.pick_fresh_visual_style(recent_styles)["id"],
                 "avatar_mood": "thinking",
                 "photo_subject": "",
                 "ai_image_prompt": "",
+                "target_date": "",
                 "angle": f"Local Western WA housing takeaway from {cite}.",
                 "source_citation": cite,
             })
@@ -322,13 +358,16 @@ def _build_maya_prompt(
         source_section = "No external market report — this is an engagement/humor/custom post (do NOT cite fake market statistics)."
 
     channel_rules: List[str] = []
-    if platform == "twitter":
+    if platform in ("twitter", "threads"):
+        is_tw = platform == "twitter"
+        max_chars = 260 if is_tw else 380
+        ch_label = "X / TWITTER" if is_tw else "THREADS"
         channel_rules.extend([
-            "- X / TWITTER BEST PRACTICES:",
+            f"- {ch_label} BEST PRACTICES:",
             "  * Open with a specific local claim in the first 8 words and name the topic (e.g. mortgage rates, King County, Tacoma, Olympia, Everett, NWMLS) in the first 10 words.",
-            "  * STRICT MAX 260 characters for `caption` (so with 0–2 optional hashtags total stays <= 280 chars).",
-            "  * ZERO signature: NEVER write 'Lokesh Chanana' or 'Real Broker LLC' inside a tweet.",
-            "  * Cite the source publication cleanly inside the tweet (e.g., 'per Mortgage News Daily', 'via NWMLS Oct 2026 snapshot', 'per Seattle Times').",
+            f"  * STRICT MAX {max_chars} characters for `caption` (so with 0–2 optional hashtags total stays within platform limits).",
+            "  * ZERO signature: NEVER write 'Lokesh Chanana' or 'Real Broker LLC' inside short-form posts.",
+            "  * Cite the source publication cleanly inside the post (e.g., 'per Mortgage News Daily', 'via NWMLS Oct 2026 snapshot', 'per Seattle Times').",
             "  * Hashtags: 0 to 2 crisp tags ONLY if helpful (or empty string).",
         ])
     elif platform.startswith("instagram") or platform == "market_infographic":
@@ -414,7 +453,7 @@ def _deterministic_draft_from_rss(
         summary = (lead.get("summary") or title).strip()
         counties = ", ".join(lead.get("counties") or ["Washington State"])
         cite = source_citation or _format_source_citation(rss_items)
-        if platform == "twitter":
+        if platform in ("twitter", "threads"):
             raw_tweet = f"{title} ({counties}). Worth watching if you are buying or selling in WA. Source: {cite}."
             caption = raw_tweet[:260]
             hashtags = "#WARealEstate"
@@ -510,8 +549,8 @@ async def _render_non_monotonous_media(
     if visual_mode == "text_only":
         return [], "text_only", []
 
-    is_twitter = platform == "twitter"
-    W, H = (1200, 675) if is_twitter else ((1080, 1920) if platform == "instagram_story" else (1080, 1350))
+    is_short_form = platform in ("twitter", "threads")
+    W, H = (1200, 675) if is_short_form else ((1080, 1920) if platform == "instagram_story" else (1080, 1350))
     primary_asset = vis.get("primary")
     extra_asset_ids: List[str] = list(vis.get("asset_ids") or [])
     effective_mode = visual_mode
@@ -520,7 +559,7 @@ async def _render_non_monotonous_media(
     if visual_mode == "ai_generated" and use_agy and ai_image_prompt:
         gen_path = await social_html_studio.generate_bespoke_social_image(
             image_prompt=ai_image_prompt,
-            aspect_hint="16:9 horizontal editorial" if is_twitter else "4:5 vertical editorial",
+            aspect_hint="16:9 horizontal editorial" if is_short_form else "4:5 vertical editorial",
         )
         if gen_path and os.path.exists(gen_path):
             primary_asset = gen_path
@@ -605,8 +644,8 @@ async def _render_non_monotonous_media(
         visual_path=primary_asset,
         visual_mode=effective_mode,
         source_note=source_note,
-        landscape=is_twitter,
-        omit_signature=is_twitter,
+        landscape=is_short_form,
+        omit_signature=is_short_form,
     )
     return [poster], effective_mode, extra_asset_ids
 
@@ -624,6 +663,7 @@ async def draft_verify_and_render_post(
     ai_image_prompt: str = "",
     editorial_rationale: str = "",
     scheduled_for: Optional[str] = None,
+    target_date: str = "",
     use_agy: bool = True,
 ) -> Dict[str, Any]:
     """
@@ -712,7 +752,7 @@ async def draft_verify_and_render_post(
         }
 
     # Nadia Kapoor picks matching photo or fairly-rotated avatar pose
-    text_only = (visual_mode == "text_only" and platform == "twitter")
+    text_only = (visual_mode == "text_only" and platform in ("twitter", "threads"))
     if text_only:
         vis = {"primary": None, "asset_ids": []}
     elif visual_mode == "real_photo":
@@ -743,6 +783,10 @@ async def draft_verify_and_render_post(
     archetype_tag = "text_only" if effective_visual_mode == "text_only" else (
         "compact_carousel" if platform == "instagram_carousel" else style["id"]
     )
+    if target_date:
+        fact_check = dict(fact_check or {})
+        fact_check["target_date"] = target_date
+    final_scheduled_for = "" if platform == "twitter" else (scheduled_for or social_tools._next_recommended_slot(platform))
     post = social_db.create_social_post(
         platform=platform,
         archetype=archetype_tag,
@@ -756,7 +800,7 @@ async def draft_verify_and_render_post(
         media_paths=media_paths,
         asset_ids=used_asset_ids,
         status="PENDING_APPROVAL",
-        scheduled_for=scheduled_for or social_tools._next_recommended_slot(platform),
+        scheduled_for=final_scheduled_for,
         compliance=critic_report.get("lint") or {},
         critic_score=critic_report.get("overall_score", 8.5),
         critic_report=critic_report,
@@ -835,6 +879,42 @@ async def _run_rss_editorial_cycle_locked(
             "note": "No new fresh vetted WA real estate RSS articles ready for drafting right now.",
         }
 
+    # Auto-delete expired date-sensitive pending tweets before checking queue capacity
+    now_pt = datetime.now(social_tools.PT_TZ)
+    expired_tweets_deleted = 0
+    for pending_p in social_db.list_social_posts(status="PENDING_APPROVAL"):
+        if (pending_p.get("platform") or "").lower() != "twitter":
+            continue
+        target_d = social_tools.get_post_target_date(pending_p, now_pt)
+        if not target_d or target_d >= now_pt.date():
+            continue
+        has_explicit_target = bool((pending_p.get("fact_check") or {}).get("target_date"))
+        created_ok = True
+        if not has_explicit_target and pending_p.get("created_at"):
+            try:
+                c_dt = datetime.fromisoformat(str(pending_p["created_at"]).replace("Z", "+00:00"))
+                if c_dt.tzinfo is None:
+                    c_dt = c_dt.replace(tzinfo=timezone.utc)
+                created_ok = target_d >= c_dt.astimezone(social_tools.PT_TZ).date()
+            except Exception:
+                created_ok = False
+        if has_explicit_target or created_ok:
+            if social_db.delete_social_post(pending_p["id"]):
+                expired_tweets_deleted += 1
+                logger.info(f"Auto-deleted expired date-sensitive pending tweet {pending_p['id']} (target_date={target_d})")
+
+    pending_twitter_count = sum(
+        1 for p in social_db.list_social_posts(status="PENDING_APPROVAL")
+        if (p.get("platform") or "").lower() == "twitter"
+    )
+    week_ago_iso = (now_pt - timedelta(days=7)).isoformat()
+    twitter_posts_last_7d = sum(
+        1 for p in social_db.list_social_posts(limit=200)
+        if (p.get("platform") or "").lower() == "twitter"
+        and p.get("status") in ("APPROVED", "PUBLISHED", "PENDING_APPROVAL")
+        and (p.get("published_at") or p.get("created_at") or "") >= week_ago_iso
+    )
+
     ig_count_7d = social_db.count_recent_instagram_posts(days=7)
     recent_styles = social_db.get_recent_visual_styles(limit=5)
     decisions = await run_editorial_council(
@@ -842,6 +922,8 @@ async def _run_rss_editorial_cycle_locked(
         ig_posts_last_7d=ig_count_7d,
         recent_styles=recent_styles,
         use_agy=use_agy,
+        pending_twitter_count=pending_twitter_count,
+        twitter_posts_last_7d=twitter_posts_last_7d,
     )
 
     items_by_id = {it["id"]: it for it in fresh_vetted}
@@ -849,6 +931,7 @@ async def _run_rss_editorial_cycle_locked(
     blocked_drafts: List[Dict[str, Any]] = []
     ig_created_this_run = 0
     x_created_this_run = 0
+    threads_created_this_run = 0
 
     for dec in decisions:
         if len(created_posts) >= max_posts_per_run:
@@ -866,26 +949,40 @@ async def _run_rss_editorial_cycle_locked(
             continue
 
         item_post_ids: List[str] = []
-        for assign in (dec.get("assignments") or [])[:2]:
+        for assign in (dec.get("assignments") or [])[:3]:
             if len(created_posts) >= max_posts_per_run:
                 break
-            plat = str(assign.get("platform") or "twitter")
+            plat = str(assign.get("platform") or "threads").lower()
             is_ig = plat.startswith("instagram") or plat == "market_infographic"
+
+            # Hard 1-tweet queue cap: never create a second pending tweet while one awaits approval
+            if plat == "twitter" and (pending_twitter_count + x_created_this_run) >= 1:
+                logger.info(f"Skipping X/Twitter assignment for {iid}: 1 tweet already PENDING_APPROVAL.")
+                continue
 
             # Respect Instagram 2-3/week cadence unless something major (importance >= 9.0) breaks!
             if is_ig and (ig_count_7d + ig_created_this_run) >= 3 and importance < 9.0:
                 logger.info(f"Skipping IG assignment for {iid}: already at 3 IG posts/7d (importance {importance} < 9.0)")
                 continue
 
-            vmode = str(assign.get("visual_mode") or ("text_only" if plat == "twitter" else "bespoke_html"))
+            vmode = str(assign.get("visual_mode") or ("text_only" if plat in ("twitter", "threads") else "bespoke_html"))
             if is_ig and vmode == "text_only":
                 vmode = "bespoke_html"
 
-            # Enforce >=75-minute spacing between multiple X/Twitter posts drafted in the same run
-            sched_override = None
+            target_date_str = str(assign.get("target_date") or "").strip()
+            sched_override: Optional[str] = None
             if plat == "twitter":
-                base_local = datetime.utcnow() - timedelta(hours=8) + timedelta(minutes=30 + x_created_this_run * 75)
-                sched_override = base_local.replace(second=0, microsecond=0).isoformat() + "-08:00"
+                sched_override = ""  # Tweets are never scheduled; posted immediately on approval
+            elif plat == "threads":
+                parsed_td = social_tools.extract_time_sensitive_date(target_date_str, now_pt) if target_date_str else None
+                if parsed_td and parsed_td >= now_pt.date():
+                    if parsed_td == now_pt.date():
+                        base_dt = max(now_pt + timedelta(minutes=20), now_pt.replace(hour=9, minute=0, second=0, microsecond=0))
+                    else:
+                        base_dt = datetime(parsed_td.year, parsed_td.month, parsed_td.day, 9, 0, tzinfo=social_tools.PT_TZ)
+                    sched_override = (base_dt + timedelta(minutes=threads_created_this_run * 90)).replace(second=0, microsecond=0).isoformat()
+                else:
+                    sched_override = (now_pt + timedelta(minutes=30 + threads_created_this_run * 75)).replace(second=0, microsecond=0).isoformat()
 
             res = await draft_verify_and_render_post(
                 rss_items=[item],
@@ -900,6 +997,7 @@ async def _run_rss_editorial_cycle_locked(
                 ai_image_prompt=str(assign.get("ai_image_prompt") or ""),
                 editorial_rationale=rationale,
                 scheduled_for=sched_override,
+                target_date=target_date_str,
                 use_agy=use_agy,
             )
             if res.get("ok") and res.get("post"):
@@ -909,6 +1007,8 @@ async def _run_rss_editorial_cycle_locked(
                     ig_created_this_run += 1
                 elif plat == "twitter":
                     x_created_this_run += 1
+                elif plat == "threads":
+                    threads_created_this_run += 1
             else:
                 blocked_drafts.append({"item_id": iid, "platform": plat, "reason": res.get("reason", "Blocked")})
 
@@ -923,9 +1023,28 @@ async def _run_rss_editorial_cycle_locked(
                 vetting_notes="Skipped due to IG weekly cap or Audrey fact-check block.",
             )
 
+    # If X/Twitter queue is open and we are below the 4-5/week target with no tweet drafted from RSS yet,
+    # stage 1 crisp realtor / home-buying joke tweet (still enforcing max 1 pending tweet in queue).
+    if (pending_twitter_count + x_created_this_run) == 0 and twitter_posts_last_7d < 4 and len(created_posts) < max_posts_per_run:
+        joke_res = await draft_verify_and_render_post(
+            rss_items=[],
+            platform="twitter",
+            visual_mode="text_only",
+            post_category="ig_reminder_humor",
+            angle="Write 1 crisp, relatable, genuinely funny realtor or home-buying joke/observation for Western WA buyers/sellers (<=240 chars, zero cringe/AI clichés, no signature, 0-1 hashtag).",
+            source_citation="",
+            editorial_rationale="X/Twitter 4-5/week cadence fill: relatable realtor/home-buying humor on quiet news cycle.",
+            scheduled_for="",
+            use_agy=use_agy,
+        )
+        if joke_res.get("ok") and joke_res.get("post"):
+            created_posts.append(joke_res["post"])
+            x_created_this_run += 1
+
     return {
         "ok": True,
         "mode": "rss_cycle",
+        "expired_tweets_deleted": expired_tweets_deleted,
         "gather": {
             "feeds_polled": gather["feeds_polled"],
             "feeds_ok": gather["feeds_ok"],
@@ -1166,7 +1285,7 @@ async def revise_social_post(
         return {"ok": False, "error": "Post not found"}
 
     platform = existing["platform"]
-    visual_mode = existing.get("visual_mode") or ("text_only" if platform == "twitter" else "bespoke_html")
+    visual_mode = existing.get("visual_mode") or ("text_only" if platform in ("twitter", "threads") else "bespoke_html")
     post_category = existing.get("post_category") or "market_update"
     rss_items = social_db.get_rss_items_by_ids(existing.get("rss_item_ids") or [])
     sources = existing.get("sources") or [it["url"] for it in rss_items if it.get("url")]
@@ -1321,7 +1440,7 @@ Respond ONLY with valid JSON:
 {{
   "verdict": "WORTH_IT" | "ADAPT" | "SKIP",
   "score": 8.5,
-  "recommended_platform": "instagram_post" | "instagram_carousel" | "instagram_story" | "twitter",
+  "recommended_platform": "instagram_post" | "instagram_carousel" | "instagram_story" | "twitter" | "threads",
   "suggested_pillar": "ig_reminder_humor" | "ig_reminder_local" | "buyer_protection" | "market_update",
   "suggested_archetype": "bespoke_html" | "real_photo" | "animated_avatar" | "ai_generated" | "text_only",
   "evaluation_reason": "1-2 crisp sentences explaining why this fits or doesn't fit Western WA buyers/sellers.",
@@ -1364,7 +1483,7 @@ async def draft_post_from_idea(idea_id: str, use_agy: bool = True) -> Dict[str, 
         return {"ok": False, "error": "Idea not found"}
 
     platform = idea.get("recommended_platform") or "instagram_post"
-    vmode = idea.get("suggested_archetype") or ("text_only" if platform == "twitter" else "bespoke_html")
+    vmode = idea.get("suggested_archetype") or ("text_only" if platform in ("twitter", "threads") else "bespoke_html")
     if vmode not in ("text_only", "bespoke_html", "animated_avatar", "real_photo", "ai_generated"):
         vmode = "real_photo" if "photo" in vmode or "story" in vmode else "animated_avatar"
     angle = idea.get("proposed_angle") or idea.get("notes") or idea.get("source_url") or "Western WA real estate insight"

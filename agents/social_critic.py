@@ -320,17 +320,19 @@ def lint_social_draft(
             hard_issues.append("Potential Federal Fair Housing Act phrasing violation.")
 
     # 3. Channel Best-Practices Enforcement
-    if platform == "twitter":
-        combined_tweet = f"{caption} {hashtags}".strip() if hashtags and hashtags.split()[0] not in caption else caption
-        if len(combined_tweet) > 280:
-            hard_issues.append(f"X/Twitter tweet is {len(combined_tweet)} chars (>280 max).")
+    if platform in ("twitter", "threads"):
+        max_len = 280 if platform == "twitter" else 500
+        label = "X/Twitter" if platform == "twitter" else "Threads"
+        combined_short = f"{caption} {hashtags}".strip() if hashtags and hashtags.split()[0] not in caption else caption
+        if len(combined_short) > max_len:
+            hard_issues.append(f"{label} post is {len(combined_short)} chars (>{max_len} max).")
         if "real broker" in full_text.lower() or "lokesh chanana" in full_text.lower():
-            hard_issues.append("X/Twitter rule: Omit Lokesh's name and Real Broker LLC signature inside tweets.")
-        hashtag_count = len(re.findall(r"#[A-Za-z0-9_]+", combined_tweet))
+            hard_issues.append(f"{label} rule: Omit Lokesh's name and Real Broker LLC signature inside short-form posts.")
+        hashtag_count = len(re.findall(r"#[A-Za-z0-9_]+", combined_short))
         if hashtag_count > 2:
-            hard_issues.append(f"X/Twitter rule: Keep hashtags to 0–2 relevant tags max (found {hashtag_count}).")
+            hard_issues.append(f"{label} rule: Keep hashtags to 0–2 relevant tags max (found {hashtag_count}).")
         if re.match(r"^(happy\s+\w+|hey\s+everyone|check\s+this\s+out|interesting\s+article)", caption.strip(), re.I):
-            warnings.append("X/Twitter best practice: Lead with the concrete local claim in the first 8 words.")
+            warnings.append(f"{label} best practice: Lead with the concrete local claim in the first 8 words.")
 
     elif platform.startswith("instagram") or platform == "market_infographic":
         if "real broker" not in caption.lower():
@@ -552,7 +554,7 @@ def score_social_draft(
     combined = f"{title} {caption} " + " ".join(s.get("body", "") for s in slides)
     if re.search(r"(buyer|seller|homeowner|rate|inventory|price|zoning|light rail|tax|rent|commute|neighborhood|inspection|poki|rain)", combined, re.I):
         utility_score += 1.2
-    if platform == "twitter" and len(caption) <= 265:
+    if platform in ("twitter", "threads") and len(caption) <= 265:
         utility_score += 0.6
     elif platform.startswith("instagram"):
         utility_score += 0.6
@@ -614,7 +616,7 @@ def auto_clean_caption(caption: str, platform: str = "") -> str:
         cleaned = re.sub(r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", "lokeshchanana.com", cleaned)
     cleaned = re.sub(r"\.\s*\.", ".", cleaned)
     cleaned = re.sub(r" {2,}", " ", cleaned).strip()
-    if platform == "twitter":
+    if platform in ("twitter", "threads"):
         cleaned = re.sub(r"\n*Lokesh Chanana \(Loki\)\s*[|•-]\s*Real Broker LLC\s*$", "", cleaned, flags=re.IGNORECASE).strip()
     elif platform and "real broker" not in cleaned.lower():
         cleaned = f"{cleaned}\n\nLokesh Chanana (Loki) | Real Broker LLC"
@@ -622,10 +624,10 @@ def auto_clean_caption(caption: str, platform: str = "") -> str:
 
 
 def trim_hashtags_for_platform(hashtags: str, platform: str) -> str:
-    """Enforce official hashtag limits: X/Twitter <= 2, Instagram <= 5, Facebook <= 2."""
+    """Enforce official hashtag limits: X/Twitter & Threads <= 2, Instagram <= 5, Facebook <= 2."""
     tags = re.findall(r"#[A-Za-z0-9_]+", hashtags or "")
     deduped = list(dict.fromkeys(tags))
-    if platform == "twitter":
+    if platform in ("twitter", "threads"):
         return " ".join(deduped[:2])
     if platform.startswith("instagram") or platform == "market_infographic":
         return " ".join(deduped[:5])

@@ -38,6 +38,7 @@ const PLATFORM_LABELS = {
   instagram_story: 'Instagram Story (9:16)',
   market_infographic: 'IG Data Visual (4:5)',
   twitter: 'X / Twitter',
+  threads: 'Threads',
   facebook: 'Facebook',
   gbp_post: 'Google Business Profile (4:3 Drive)',
 };
@@ -369,6 +370,8 @@ export default function SocialStudio() {
           showToast('GBP post exported to Google Drive ("GBP posts by Agents") for Gemini Web!');
         } else if (data.dispatched_to === 'postiz') {
           showToast('Approved & scheduled in Postiz!');
+        } else if (data.dispatched_to === 'x_web_intent_immediate') {
+          showToast('Tweet approved & opened in X compose!');
         } else {
           showToast(data.note || 'Approved locally!');
         }
@@ -1018,7 +1021,7 @@ export default function SocialStudio() {
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500">
                         <span className="inline-flex items-center gap-1">
                           <CalendarClock className="w-3.5 h-3.5" />
-                          Target: {post.scheduled_for || 'Next Optimal Slot'}
+                          {isTwitter ? 'Immediate on Approval (not scheduled)' : `Target: ${post.scheduled_for || 'Next Optimal Slot'}`}
                         </span>
                         {comp.passed !== false ? (
                           <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -1117,16 +1120,31 @@ export default function SocialStudio() {
                     <div className="p-4 border-t border-silver/20 flex flex-wrap gap-2">
                       {post.status === 'PENDING_APPROVAL' ? (
                         <>
-                          <button
-                            disabled={busyId === post.id}
-                            onClick={() => handleApprove(post)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-                          >
-                            {isGbp ? <FolderUp className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-                            <span>{isGbp ? 'Approve & Export GBP' : 'Approve & Schedule'}</span>
-                          </button>
-                          {postToXBtn}
-                          {!isGbp && (
+                          {isTwitter ? (
+                            <button
+                              disabled={busyId === post.id}
+                              onClick={() => {
+                                window.open(twitterIntentUrl, '_blank', 'noopener,noreferrer');
+                                handleApprove(post);
+                              }}
+                              title="Opens X compose with this tweet pre-filled and marks it Approved immediately"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-neutral-900 hover:bg-neutral-800 dark:bg-ivory dark:hover:bg-white text-white dark:text-charcoal disabled:opacity-50"
+                            >
+                              <Send className="w-4 h-4" />
+                              <span>Approve &amp; Post to X</span>
+                              <ExternalLink className="w-3.5 h-3.5 opacity-75" />
+                            </button>
+                          ) : (
+                            <button
+                              disabled={busyId === post.id}
+                              onClick={() => handleApprove(post)}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
+                            >
+                              {isGbp ? <FolderUp className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                              <span>{isGbp ? 'Approve & Export GBP' : 'Approve & Schedule'}</span>
+                            </button>
+                          )}
+                          {!isGbp && !isTwitter && (
                             <button
                               disabled={busyId === post.id}
                               onClick={() => handleSuggestSlot(post)}

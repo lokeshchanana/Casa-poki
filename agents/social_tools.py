@@ -12,7 +12,8 @@ Unites:
 
 import json
 import os
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
@@ -190,7 +191,7 @@ SOCIAL_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
                 "properties": {
                     "platform": {
                         "type": "string",
-                        "enum": ["instagram_carousel", "instagram_post", "market_infographic", "instagram_story", "facebook", "twitter", "gbp_post"],
+                        "enum": ["instagram_carousel", "instagram_post", "market_infographic", "instagram_story", "facebook", "twitter", "threads", "gbp_post"],
                     },
                     "archetype": {
                         "type": "string",
@@ -352,6 +353,80 @@ def _parse_iso_pt(ts: Optional[str]) -> Optional[datetime]:
         return None
 
 
+_MONTH_MAP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6,
+    "jul": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+
+
+def extract_time_sensitive_date(text: str, ref_pt: Optional[datetime] = None) -> Optional[date]:
+    """Extract an explicit calendar date (YYYY-MM-DD, Month DD[, YYYY], or MM/DD[/YYYY]) from text."""
+    if not text:
+        return None
+    ref = (ref_pt or datetime.now(PT_TZ)).astimezone(PT_TZ).date()
+
+    # 1. ISO YYYY-MM-DD
+    m_iso = re.search(r"\b(20\d{2})-(\d{2})-(\d{2})\b", text)
+    if m_iso:
+        try:
+            return date(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)))
+        except ValueError:
+            pass
+
+    # 2. Month DD[, YYYY] (e.g. "Dec 18", "December 18, 2026", "Jan 5th")
+    m_mon = re.search(
+        r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(20\d{2}))?\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if m_mon:
+        mon = _MONTH_MAP.get(m_mon.group(1).lower().rstrip("."))
+        day = int(m_mon.group(2))
+        yr = int(m_mon.group(3)) if m_mon.group(3) else ref.year
+        if mon:
+            try:
+                cand = date(yr, mon, day)
+                # If no year specified and month wrapped (e.g. ref is Dec, text says Jan 5)
+                if not m_mon.group(3) and cand < ref - timedelta(days=180):
+                    cand = date(yr + 1, mon, day)
+                return cand
+            except ValueError:
+                pass
+
+    # 3. MM/DD[/YYYY]
+    m_num = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?\b", text)
+    if m_num:
+        mon, day = int(m_num.group(1)), int(m_num.group(2))
+        yr = int(m_num.group(3)) if m_num.group(3) else ref.year
+        try:
+            cand = date(yr, mon, day)
+            if not m_num.group(3) and cand < ref - timedelta(days=180):
+                cand = date(yr + 1, mon, day)
+            return cand
+        except ValueError:
+            pass
+
+    return None
+
+
+def get_post_target_date(post: Dict[str, Any], ref_pt: Optional[datetime] = None) -> Optional[date]:
+    """Return explicit target_date from post metadata or title/caption if present."""
+    for container_key in ("fact_check", "critic"):
+        container = post.get(container_key) or {}
+        if isinstance(container, dict) and container.get("target_date"):
+            parsed = extract_time_sensitive_date(str(container["target_date"]), ref_pt=ref_pt)
+            if parsed:
+                return parsed
+    sched = _parse_iso_pt(post.get("scheduled_for"))
+    if sched and post.get("platform") == "threads":
+        # Only treat scheduled_for as explicit target date if caption/title also mentions a date
+        pass
+    combined = f"{post.get('title', '')} {post.get('caption', '')}"
+    return extract_time_sensitive_date(combined, ref_pt=ref_pt)
+
+
 def _is_same_channel_group(p1: str, p2: str) -> bool:
     if p1 in IG_PLATFORMS and p2 in IG_PLATFORMS:
         return True
@@ -375,7 +450,7 @@ async def _collect_occupied_slots(platform: str) -> List[Tuple[datetime, str]]:
                     if state in ("ERROR", "DRAFT"):
                         continue
                     prov = (item.get("provider") or item.get("integration", {}).get("providerIdentifier") or "").lower()
-                    mapped_plat = "twitter" if prov == "threads" else ("instagram_post" if "insta" in prov else prov)
+                    mapped_plat = "threads" if prov == "threads" else ("instagram_post" if "insta" in prov else prov)
                     if mapped_plat and not _is_same_channel_group(platform, mapped_plat):
                         continue
                     dt = _parse_iso_pt(item.get("publishDate") or item.get("date") or item.get("scheduledAt"))
@@ -417,26 +492,48 @@ async def suggest_cadence_slot(post_id: str) -> Dict[str, Any]:
     occupied_dts = sorted([dt for dt, _ in occupied])
 
     if platform == "twitter":
-        # Respect max 3 tweets/day (avoid piling onto busy days) and >= 90 min spacing within 08:00 - 20:00 PT
-        cand = max(min_future, now_pt + timedelta(minutes=30))
-        for _ in range(180):
-            if cand.hour < 8:
-                cand = cand.replace(hour=8, minute=0)
-            elif cand.hour >= 20:
-                cand = (cand + timedelta(days=1)).replace(hour=8, minute=0)
-            day_posts = [dt for dt in occupied_dts if dt.date() == cand.date()]
-            if len(day_posts) >= 3:
-                cand = (cand + timedelta(days=1)).replace(hour=8, minute=0)
-                continue
-            conflict = any(abs((cand - dt).total_seconds()) < 90 * 60 for dt in day_posts)
-            if not conflict:
-                break
-            cand += timedelta(minutes=90)
-        day_count = sum(1 for dt in occupied_dts if dt.date() == cand.date())
-        rationale = (
-            f"Checked {len(occupied_dts)} scheduled/published X posts. "
-            f"{cand.strftime('%b %d')} has {day_count}/3 X post(s) so far; spaced >=90 min from existing slots."
-        )
+        # Tweets are NEVER scheduled — posted immediately via 1-click X Web Intent upon approval
+        cand = now_pt
+        rationale = "X/Twitter posts are not scheduled; clicking 'Approve & Post to X' opens X compose immediately."
+    elif platform == "threads":
+        target_d = get_post_target_date(post, now_pt)
+        if target_d and target_d >= now_pt.date():
+            # Time-sensitive Threads post: MUST be scheduled on target_d!
+            if target_d == now_pt.date():
+                cand = max(min_future, now_pt + timedelta(minutes=15))
+            else:
+                cand = datetime(target_d.year, target_d.month, target_d.day, 9, 0, tzinfo=PT_TZ)
+            day_posts = [dt for dt in occupied_dts if dt.date() == target_d]
+            for _ in range(12):
+                conflict = any(abs((cand - dt).total_seconds()) < 90 * 60 for dt in day_posts)
+                if not conflict or cand.hour >= 20:
+                    break
+                cand += timedelta(minutes=90)
+            rationale = (
+                f"Time-sensitive Threads post pinned to {target_d.strftime('%b %d, %Y')} "
+                f"({len(day_posts)} existing Threads post(s) that day; spaced >=90 min)."
+            )
+        else:
+            # Fluid Threads cadence: max 3/day, >= 90 min spacing within 08:00 - 20:00 PT
+            cand = max(min_future, now_pt + timedelta(minutes=30))
+            for _ in range(180):
+                if cand.hour < 8:
+                    cand = cand.replace(hour=8, minute=0)
+                elif cand.hour >= 20:
+                    cand = (cand + timedelta(days=1)).replace(hour=8, minute=0)
+                day_posts = [dt for dt in occupied_dts if dt.date() == cand.date()]
+                if len(day_posts) >= 3:
+                    cand = (cand + timedelta(days=1)).replace(hour=8, minute=0)
+                    continue
+                conflict = any(abs((cand - dt).total_seconds()) < 90 * 60 for dt in day_posts)
+                if not conflict:
+                    break
+                cand += timedelta(minutes=90)
+            day_count = sum(1 for dt in occupied_dts if dt.date() == cand.date())
+            rationale = (
+                f"Checked {len(occupied_dts)} scheduled/published Threads posts. "
+                f"{cand.strftime('%b %d')} has {day_count}/3 Threads post(s) so far; spaced >=90 min from existing slots."
+            )
     elif platform in IG_PLATFORMS:
         # 2-3 IG posts/week target; reserve room for 1-2 manual House Tour videos by capping AI-scheduled IG at 2/week
         # unless that ISO week is in NO_HOME_TOUR_WEEKS (no open house / home tour -> full 3/week AI IG budget).
@@ -513,6 +610,8 @@ def _next_recommended_slot(platform: str) -> str:
     match = next((r for r in rules if r["platform"] == platform), None)
     now_local = datetime.now(PT_TZ)
     if platform == "twitter":
+        return ""
+    if platform == "threads":
         target = (now_local + timedelta(minutes=30)).replace(second=0, microsecond=0)
         return target.isoformat()
     target = (now_local + timedelta(days=1)).replace(hour=11, minute=0, second=0, microsecond=0)
@@ -587,8 +686,8 @@ def compute_adaptive_cadence() -> Dict[str, Any]:
         {"platform": "instagram_post", "day_of_week": "Mon", "time_pt": "11:00", "pillar": "market_update", "recommended_format": "4:5 Bespoke Editorial Visual (Vetted WA RSS)", "preferred_visual_mode": "bespoke_html", "confidence": 0.89, "rationale": "2-3 IG posts/week target; visually striking, source-cited WA updates."},
         {"platform": "instagram_carousel", "day_of_week": "Wed", "time_pt": "17:00", "pillar": "market_update", "recommended_format": "4:5 Compact Visual Story (3-5 slides, non-template)", "preferred_visual_mode": "animated_avatar", "confidence": 0.87, "rationale": "High-save compact breakdown; rotates across 8 visual moods & 12 Loki poses."},
         {"platform": "instagram_post", "day_of_week": "Fri", "time_pt": "12:00", "pillar": "ig_reminder_engagement", "recommended_format": "4:5 Humor / Loki & Poki / Western WA Local Update", "preferred_visual_mode": "real_photo", "confidence": 0.84, "rationale": "Gap-filler engagement post (far and few in-between) ONLY if weekly IG count < 2-3."},
-        {"platform": "twitter", "day_of_week": "Daily", "time_pt": "08:30", "pillar": "market_update", "recommended_format": "Fluid RSS-Verified Tweet (Text or Visual)", "preferred_visual_mode": "text_only", "confidence": 0.91, "rationale": "Morning RSS Editorial Council sweep; team chooses volume (0 to many) & text vs visual."},
-        {"platform": "twitter", "day_of_week": "Daily", "time_pt": "15:30", "pillar": "market_update", "recommended_format": "Afternoon WA County / Rate Take (Spaced >=60m)", "preferred_visual_mode": "text_only", "confidence": 0.86, "rationale": "Afternoon RSS sweep; strict 48h rate TTL & mandatory source citation."},
+        {"platform": "twitter", "day_of_week": "4-5/week", "time_pt": "Immediate", "pillar": "market_update", "recommended_format": "1-Click X Web Intent Tweet (Text or Visual, <=280 chars)", "preferred_visual_mode": "text_only", "confidence": 0.90, "rationale": "Ideal 4-5 tweets/week (~1 every 1-2 days). Max 1 pending tweet in queue; posted immediately on approval (never scheduled); expired date-sensitive tweets auto-deleted."},
+        {"platform": "threads", "day_of_week": "Daily", "time_pt": "08:30", "pillar": "market_update", "recommended_format": "Fluid RSS-Verified Threads Post (Date-Aware Scheduling)", "preferred_visual_mode": "text_only", "confidence": 0.91, "rationale": "Fluid Threads cadence via Postiz; time-sensitive posts mentioning a date are pinned to that exact date."},
         {"platform": "gbp_post", "day_of_week": "On-Demand", "time_pt": "09:00", "pillar": "local_seo_gbp", "recommended_format": "4:3 GBP Update -> Google Drive Drop", "preferred_visual_mode": "real_photo", "confidence": 0.82, "rationale": "Hyper-local WA city update exported to Google Drive for Gemini Web."},
     ]
     saved = social_db.replace_cadence_rules(rules)
@@ -633,6 +732,22 @@ async def approve_and_schedule_post(
             archetype=post.get("archetype", ""),
         )
 
+    # Branch 0: X / Twitter -> Immediate posting via 1-click Web Intent (NEVER scheduled, NEVER routed to Postiz)
+    if post["platform"] == "twitter":
+        now_iso = datetime.now(PT_TZ).replace(second=0, microsecond=0).isoformat()
+        updated = social_db.update_social_post(
+            post_id,
+            status="APPROVED",
+            scheduled_for="",
+            published_at=now_iso,
+        )
+        return {
+            "ok": True,
+            "dispatched_to": "x_web_intent_immediate",
+            "note": "Tweet marked APPROVED for immediate posting via X compose.",
+            "post": updated,
+        }
+
     # Branch 1: GBP Post -> Auto-Export to Google Drive for Gemini Web
     if post["platform"] == "gbp_post" or post.get("archetype") == "gbp_post":
         img = (post.get("media_paths") or [None])[0]
@@ -659,8 +774,7 @@ async def approve_and_schedule_post(
         integrations = integ_resp.get("integrations", []) if integ_resp.get("ok") else []
         target_integ = integration_id
         provider_type = "instagram" if post["platform"] == "market_infographic" else post["platform"].split("_")[0]
-        # X/Twitter is paused; route all short-form "twitter"/"x" posts to Threads
-        if provider_type in ("twitter", "x"):
+        if provider_type in ("threads", "x"):
             provider_type = "threads"
         if not target_integ and integrations:
             for ig in integrations:
