@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -329,6 +330,7 @@ async def sync_rezen_to_twenty(client: Optional[RezenClient] = None) -> Dict[str
     alerts = check_rezen_deadlines(tx_data.get("open") or [])
     income_all = await cli.get_income_overview("all")
     track_res = await export_rezen_track_record(tx_data=tx_data, income_all=income_all)
+    bc_income_res = await sync_rezen_income_to_bigcapital(client=cli)
 
     return {
         "ok": True,
@@ -340,6 +342,7 @@ async def sync_rezen_to_twenty(client: Optional[RezenClient] = None) -> Dict[str
         "deadline_alerts": alerts,
         "track_record": track_res.get("track_record"),
         "track_record_path": track_res.get("path"),
+        "bigcapital_income_sync": bc_income_res,
     }
 
 
@@ -397,6 +400,138 @@ async def get_rezen_financial_summary(client: Optional[RezenClient] = None) -> D
     }
 
 
+def _parse_payout_explanation(explanation: str, fallback_gross: float) -> Dict[str, float]:
+    """Extract Gross-to-Net commission breakdown from reZEN participant explanation text."""
+    def _extract(pattern: str) -> float:
+        m = re.search(pattern, explanation, re.IGNORECASE)
+        if not m:
+            return 0.0
+        try:
+            return round(float(m.group(1).replace(",", "")), 2)
+        except Exception:
+            return 0.0
+
+    agent_gross = _extract(r"receiving a gross amount of USD\s*([0-9,]+(?:\.[0-9]+)?)")
+    if agent_gross <= 0:
+        agent_gross = round(fallback_gross, 2)
+
+    real_split = _extract(r"Your Real split is USD\s*([0-9,]+(?:\.[0-9]+)?)")
+    brokerage_fee = _extract(r"paying brokerage fee USD\s*([0-9,]+(?:\.[0-9]+)?)")
+    cbr_fee = _extract(r"your CBR Fee is USD\s*([0-9,]+(?:\.[0-9]+)?)")
+    equity_contrib = _extract(r"Pre-Cap Equity contribution is USD\s*([0-9,]+(?:\.[0-9]+)?)")
+    withheld_tax = _extract(r"paying total taxes of USD\s*([0-9,]+(?:\.[0-9]+)?)")
+
+    deductions = round(real_split + brokerage_fee + cbr_fee + equity_contrib + withheld_tax, 2)
+    net_payout = round(max(0.0, agent_gross - deductions), 2)
+    return {
+        "agent_gross": agent_gross,
+        "real_split": real_split,
+        "brokerage_fee": brokerage_fee,
+        "cbr_fee": cbr_fee,
+        "equity_contrib": equity_contrib,
+        "withheld_tax": withheld_tax,
+        "deductions": deductions,
+        "net_payout": net_payout,
+    }
+
+
+async def sync_rezen_income_to_bigcapital(
+    client: Optional[RezenClient] = None,
+) -> Dict[str, Any]:
+    """
+    Automatically record closed/settled reZEN commission income into Bigcapital
+    using the Gross-to-Net pattern (Gross Commission - Brokerage Deductions = Net Payout)
+    and settle the invoice as PAID. Deduplicates against existing Bigcapital sale invoices.
+    """
+    from bigcapital_tools import bigcapital_client
+
+    cli = client or rezen_client
+    tx_data = await cli.get_all_transactions()
+    closed_txs = tx_data.get("closed") or []
+    existing_invoices = await bigcapital_client.list_sale_invoices(limit=200)
+
+    created: List[Dict[str, Any]] = []
+    skipped: List[str] = []
+    errors: List[Dict[str, Any]] = []
+
+    for tx in closed_txs:
+        state = ((tx.get("lifecycleState") or {}).get("state") or "").upper()
+        if state and state not in ("SETTLED", "CLOSED"):
+            continue
+
+        code = tx.get("code") or ""
+        inv_num = tx.get("commissionInvoiceNumber") or ""
+        addr = _format_address(tx)
+        addr_prefix = addr.split(",")[0].strip().lower() if addr else ""
+        closing_date = tx.get("closingDate") or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        tx_gross = _money_amount(tx.get("grossCommission"))
+
+        # Deduplicate against existing Bigcapital sale invoices
+        already_exists = False
+        for inv in existing_invoices:
+            haystack = " ".join(
+                str(inv.get(k) or "")
+                for k in ("invoice_no", "reference_no", "invoice_message")
+            ).lower()
+            if (code and code.lower() in haystack) or (inv_num and inv_num.lower() in haystack) or (addr_prefix and addr_prefix in haystack):
+                already_exists = True
+                break
+
+        if already_exists:
+            skipped.append(code or inv_num)
+            continue
+
+        # Fetch detailed payout explanation for Gross-to-Net breakdown
+        explanation_text = ""
+        try:
+            exp_res = await cli.get_payout_explanation(tx["id"])
+            for pe in exp_res.get("participantExplanations") or []:
+                if "lokesh" in (pe.get("participantName") or "").lower():
+                    explanation_text = pe.get("explanation") or ""
+                    break
+            if not explanation_text and exp_res.get("participantExplanations"):
+                explanation_text = exp_res["participantExplanations"][0].get("explanation") or ""
+        except Exception as exc:
+            logger.warning("Could not fetch payout explanation for %s: %s", code, exc)
+
+        bd = _parse_payout_explanation(explanation_text, fallback_gross=tx_gross)
+        if bd["agent_gross"] <= 0:
+            errors.append({"code": code, "error": "Gross commission is 0.0"})
+            continue
+
+        msg = (
+            f"{addr} | reZEN {code} | Gross: ${bd['agent_gross']:,.2f} | "
+            f"Real Split: -${bd['real_split']:,.2f} | Brokerage Fee: -${bd['brokerage_fee']:,.2f} | "
+            f"CBR Fee: -${bd['cbr_fee']:,.2f} | Pre-Cap Equity: -${bd['equity_contrib']:,.2f} | "
+            f"Withheld Tax: -${bd['withheld_tax']:,.2f} | Net Payout: ${bd['net_payout']:,.2f}"
+        )
+
+        res = await bigcapital_client.create_commission_invoice(
+            customer_name="Real Broker LLC",
+            invoice_date=closing_date,
+            gross_amount=bd["agent_gross"],
+            deductions_amount=bd["deductions"],
+            reference_no=code or inv_num,
+            invoice_no=inv_num or None,
+            description=f"Real Estate Commission - {addr} ({code})",
+            invoice_message=msg,
+            deposit_account_id=1000,
+        )
+        if res.get("ok"):
+            created.append({"code": code, "address": addr, **res})
+        else:
+            errors.append({"code": code, "error": res.get("error")})
+
+    return {
+        "ok": len(errors) == 0,
+        "created_count": len(created),
+        "skipped_count": len(skipped),
+        "created": created,
+        "skipped": skipped,
+        "errors": errors,
+    }
+
+
 async def reconcile_rezen_with_bigcapital(
     client: Optional[RezenClient] = None,
 ) -> Dict[str, Any]:
@@ -412,13 +547,7 @@ async def reconcile_rezen_with_bigcapital(
     bc_invoices: List[Dict[str, Any]] = []
     bc_error: Optional[str] = None
     try:
-        inv_res = await bigcapital_client._request("GET", "/sales/invoices", params={"per_page": 100})
-        raw_data = inv_res.get("data") if isinstance(inv_res.get("data"), dict) else inv_res
-        bc_invoices = [
-            inv
-            for inv in (raw_data.get("sales_invoices") or raw_data.get("data") or [])
-            if isinstance(inv, dict)
-        ]
+        bc_invoices = await bigcapital_client.list_sale_invoices(limit=200)
     except Exception as exc:
         bc_error = str(exc)
         logger.warning("Could not fetch Bigcapital sales invoices: %s", exc)

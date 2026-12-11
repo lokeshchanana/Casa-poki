@@ -864,6 +864,161 @@ class BigcapitalClient:
         }
 
     # --------------------------------------------------------------------------
+    # Sales Invoices & Commission Income (Real Broker / reZEN)
+    # --------------------------------------------------------------------------
+    async def get_or_create_customer(self, display_name: str = "Real Broker LLC") -> Optional[int]:
+        """Find or create a Bigcapital customer by display name."""
+        res = await self._request("GET", "/api/customers", params={"filter": display_name, "page_size": 50})
+        if res.get("ok"):
+            for c in res.get("data", {}).get("data", []):
+                if (c.get("display_name") or "").strip().lower() == display_name.strip().lower():
+                    return c.get("id")
+        c_res = await self._request(
+            "POST",
+            "/api/customers",
+            payload={
+                "displayName": display_name,
+                "companyName": display_name,
+                "customerType": "business",
+                "currencyCode": "USD",
+            },
+        )
+        if c_res.get("ok"):
+            return c_res.get("data", {}).get("id")
+        return None
+
+    async def get_or_create_sell_item(
+        self,
+        name: str = "Real Estate Commission (Gross)",
+        sell_account_id: int = 1026,
+    ) -> Optional[int]:
+        """Find or create a sellable service item linked to an Income account."""
+        res = await self._request("GET", "/api/items", params={"page_size": 100})
+        if res.get("ok"):
+            for it in res.get("data", {}).get("data", []):
+                if (it.get("name") or "").strip().lower() == name.strip().lower():
+                    return it.get("id")
+        i_res = await self._request(
+            "POST",
+            "/api/items",
+            payload={
+                "name": name,
+                "type": "service",
+                "sellable": True,
+                "purchasable": False,
+                "sellAccountId": sell_account_id,
+                "sellDescription": name,
+            },
+        )
+        if i_res.get("ok"):
+            return i_res.get("data", {}).get("id")
+        return None
+
+    async def list_sale_invoices(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """List all Bigcapital sale invoices."""
+        res = await self._request("GET", "/api/sale-invoices", params={"page_size": limit})
+        if not res.get("ok"):
+            return []
+        raw = res.get("data", {})
+        if isinstance(raw, dict):
+            return raw.get("data") or raw.get("sales_invoices") or []
+        return []
+
+    async def create_commission_invoice(
+        self,
+        customer_name: str,
+        invoice_date: str,
+        gross_amount: float,
+        deductions_amount: float,
+        reference_no: str,
+        invoice_no: Optional[str] = None,
+        description: str = "",
+        invoice_message: str = "",
+        deposit_account_id: int = 1000,
+    ) -> Dict[str, Any]:
+        """
+        Atomically record a Real Estate Commission Sales Invoice (Gross - Brokerage Deductions = Net Payout)
+        and mark it PAID via Payment Received into the bank account.
+        """
+        customer_id = await self.get_or_create_customer(customer_name)
+        if not customer_id:
+            return {"ok": False, "error": f"Failed to resolve customer '{customer_name}'"}
+
+        item_id = await self.get_or_create_sell_item("Real Estate Commission (Gross)", sell_account_id=1026)
+        if not item_id:
+            return {"ok": False, "error": "Failed to resolve 'Real Estate Commission (Gross)' item"}
+
+        net_amount = round(max(0.0, gross_amount - deductions_amount), 2)
+        payload: Dict[str, Any] = {
+            "customerId": customer_id,
+            "invoiceDate": invoice_date,
+            "dueDate": invoice_date,
+            "referenceNo": reference_no,
+            "delivered": True,
+            "invoiceMessage": invoice_message,
+            "entries": [
+                {
+                    "index": 1,
+                    "itemId": item_id,
+                    "rate": round(gross_amount, 2),
+                    "quantity": 1,
+                    "discount": 0,
+                    "discountType": "amount",
+                    "description": description or "Real Estate Commission (Gross)",
+                }
+            ],
+        }
+        if invoice_no:
+            payload["invoiceNo"] = invoice_no
+        if deductions_amount > 0:
+            payload["discount"] = round(deductions_amount, 2)
+            payload["discountType"] = "amount"
+
+        inv_res = await self._request("POST", "/api/sale-invoices", payload=payload)
+        if not inv_res.get("ok"):
+            return {"ok": False, "error": inv_res.get("error") or "Failed to create sale invoice", "raw": inv_res}
+
+        inv_id = inv_res.get("data", {}).get("id")
+        payment_id = None
+        if inv_id and net_amount > 0:
+            # Read back exact due_amount to avoid IEEE-754 float mismatch (e.g. 9341.119999999999 < 9341.12)
+            pay_amt = net_amount
+            detail_res = await self._request("GET", f"/api/sale-invoices/{inv_id}")
+            if detail_res.get("ok"):
+                raw_due = detail_res.get("data", {}).get("due_amount")
+                if raw_due is not None:
+                    pay_amt = min(net_amount, float(raw_due))
+            pay_res = await self._request(
+                "POST",
+                "/api/payments-received",
+                payload={
+                    "customerId": customer_id,
+                    "paymentDate": invoice_date,
+                    "amount": pay_amt,
+                    "exchangeRate": 1,
+                    "referenceNo": reference_no,
+                    "depositAccountId": deposit_account_id,
+                    "paymentReceiveNo": f"PMT-{reference_no}",
+                    "statement": invoice_message[:250] if invoice_message else f"Commission payout {reference_no}",
+                    "entries": [{"invoiceId": inv_id, "paymentAmount": pay_amt}],
+                },
+            )
+            if pay_res.get("ok"):
+                payment_id = pay_res.get("data", {}).get("id")
+            else:
+                logger.warning("Sale invoice #%s created, but payment-received failed: %s", inv_id, pay_res)
+
+        return {
+            "ok": True,
+            "invoice_id": inv_id,
+            "payment_id": payment_id,
+            "gross_amount": round(gross_amount, 2),
+            "deductions_amount": round(deductions_amount, 2),
+            "net_amount": net_amount,
+            "status": "PAID" if payment_id else "DELIVERED",
+        }
+
+    # --------------------------------------------------------------------------
     # Financial Dashboard & Balance Inquiries
     # --------------------------------------------------------------------------
     async def get_financial_dashboard(self) -> Dict[str, Any]:
