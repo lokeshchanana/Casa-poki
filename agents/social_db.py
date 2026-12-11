@@ -225,6 +225,17 @@ DEFAULT_WA_RSS_FEEDS: List[Dict[str, Any]] = [
         "max_items_per_poll": 2,
         "requires_re_filter": 1,
     },
+    {
+        "id": "feed_down_payment_resource",
+        "name": "Down Payment Resource — Down Payment Assistance (DPA)",
+        "url": "https://downpaymentresource.com/feed/",
+        "priority": 2,
+        "feed_category": "real_estate_news",
+        "counties": ["WA State"],
+        "max_age_hours": 840,  # ~1-2 posts/month cadence; keep eligible up to 35 days
+        "max_items_per_poll": 2,
+        "requires_re_filter": 1,
+    },
     # --- PRIORITY 3: Overflow Hyper-Local Market Sources (Polled only when P1+P2 are quiet) ---
     {
         "id": "feed_housingwire",
