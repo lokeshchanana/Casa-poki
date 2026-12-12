@@ -303,6 +303,9 @@ Web: lokeshchanana.com
    - All production services are live. Never generate random or fake contact emails/phones. Only verified owner contact details (lokeshchanana@gmail.com / 8018601052) may be used for testing.
 4. Response Tone:
    - Professional, concise, executive, and direct.
+5. Escalations & Action Center (`manage_action_tasks`):
+   - Whenever any agent encounters an issue it cannot resolve on its own or needs Lokesh's input/approval, call `manage_action_tasks` (`action="create"`, deterministic `issue_key`, `priority="high"`, `status="needs_input"`). High-priority and needs-input tasks automatically sync to Lokesh's Google Tasks and the Check-in Tasks Dashboard.
+   - Whenever that issue is later resolved, call `manage_action_tasks` (`action="resolve"`, matching `issue_key`, `resolution_note`) so it auto-resolves in both Check-in and Google Tasks.
 """
 
 AUDITOR_SYSTEM_PROMPT = """You are the Auditor Agent for Casa-poki and Lokesh Chanana Real Estate.

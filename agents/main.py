@@ -423,8 +423,135 @@ async def workspace_oauth_callback(code: Optional[str] = None, error: Optional[s
         )
     return HTMLResponse(
         "<h2>✅ Google Workspace MCP Connected!</h2>"
-        "<p>Gmail (Read &amp; Drafts), Calendar, Drive, Sheets, and Docs are now authorized for Casa-poki agents.</p>"
+        "<p>Gmail (Read &amp; Drafts), Calendar, Drive, Sheets, Docs, Search Console, and Google Tasks are now authorized for Casa-poki agents.</p>"
         "<p>You can close this tab and return to <a href='https://checkin.lokeshchanana.com'>Manager Chat</a>.</p>"
+    )
+
+
+# =============================================================================
+# Hybrid Action Center & Google Tasks Endpoints
+# =============================================================================
+
+@app.get("/api/manager/tasks")
+async def api_list_action_tasks(
+    status: Optional[str] = None,
+    priority: Optional[str] = None,
+    category: Optional[str] = None,
+    limit: int = 150,
+) -> dict:
+    from state_store import list_action_tasks
+    from workspace_tools import get_workspace_status, has_tasks_scope
+    tasks = list_action_tasks(status=status, priority=priority, category=category, limit=limit)
+    active = [t for t in tasks if t["status"] in ("open", "needs_input")]
+    ws = get_workspace_status()
+    return {
+        "ok": True,
+        "tasks": tasks,
+        "counts": {
+            "total": len(tasks),
+            "active": len(active),
+            "high_priority": sum(1 for t in active if t["priority"] == "high"),
+            "needs_input": sum(1 for t in active if t["status"] == "needs_input"),
+            "resolved": sum(1 for t in tasks if t["status"] in ("resolved", "dismissed")),
+        },
+        "google_tasks": {
+            "connected": bool(ws.get("authorized")),
+            "has_tasks_scope": has_tasks_scope(),
+        },
+    }
+
+
+@app.post("/api/manager/tasks")
+async def api_create_action_task(req: Request) -> dict:
+    import uuid
+    from task_hub import create_or_update_task
+    body = await req.json()
+    title = (body.get("title") or "").strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="title is required")
+    issue_key = (body.get("issue_key") or "").strip() or f"manual:{uuid.uuid4().hex[:10]}"
+    return await create_or_update_task(
+        issue_key=issue_key,
+        title=title,
+        description=body.get("description") or "",
+        priority=body.get("priority") or "normal",
+        category=body.get("category") or "work",
+        source=body.get("source") or "manual",
+        agent_name=body.get("agent_name") or "",
+        status=body.get("status") or "open",
+        auto_resolvable=bool(body.get("auto_resolvable", False)),
+        action_url=body.get("action_url") or "",
+        sync_to_google=body.get("sync_to_google"),
+    )
+
+
+@app.patch("/api/manager/tasks/{task_id}")
+async def api_update_action_task(task_id: str, req: Request) -> dict:
+    from state_store import get_action_task, update_action_task_fields
+    from task_hub import auto_resolve_task, reopen_task
+    body = await req.json()
+    existing = get_action_task(task_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Task not found")
+    new_status = body.get("status")
+    if new_status in ("resolved", "dismissed"):
+        return await auto_resolve_task(
+            task_id,
+            resolution_note=body.get("resolution_note") or ("Dismissed by user." if new_status == "dismissed" else "Marked resolved by user."),
+            status=new_status,
+        )
+    if new_status in ("open", "needs_input") and existing.get("status") in ("resolved", "dismissed"):
+        res = await reopen_task(task_id)
+        return res
+    allowed = {k: v for k, v in body.items() if k in ("title", "description", "priority", "category", "status", "action_url")}
+    updated = update_action_task_fields(task_id, **allowed)
+    return {"ok": True, "task": updated}
+
+
+@app.delete("/api/manager/tasks/{task_id}")
+async def api_delete_action_task(task_id: str) -> dict:
+    from state_store import delete_action_task, get_action_task
+    import workspace_tools
+    existing = get_action_task(task_id)
+    if existing and existing.get("google_task_id") and workspace_tools.has_tasks_scope():
+        try:
+            await workspace_tools.tasks_delete_item(
+                existing["google_task_id"],
+                existing.get("google_tasklist_id") or None,
+            )
+        except Exception:
+            pass
+    deleted = delete_action_task(task_id)
+    return {"ok": deleted, "deleted_id": task_id}
+
+
+@app.post("/api/manager/tasks/sync")
+async def api_sync_action_tasks(req: Request) -> dict:
+    from task_hub import scan_gmail_for_action_tasks, sync_with_google_tasks
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    include_gmail = bool(body.get("scan_gmail", False))
+    google_res = await sync_with_google_tasks()
+    gmail_res = await scan_gmail_for_action_tasks(max_results=int(body.get("gmail_limit") or 12)) if include_gmail else {"skipped": True}
+    # Run a second Google sync if Gmail added new high-priority tasks
+    if include_gmail and google_res.get("ok"):
+        google_res = await sync_with_google_tasks()
+    return {"ok": True, "google_sync": google_res, "gmail_scan": gmail_res}
+
+
+@app.post("/api/manager/tasks/sms-ingest")
+async def api_ingest_sms_task(req: Request) -> dict:
+    from task_hub import ingest_sms_task
+    body = await req.json()
+    sender = body.get("sender") or body.get("from") or "Unknown"
+    message = body.get("message") or body.get("body") or body.get("text") or ""
+    return await ingest_sms_task(
+        sender=sender,
+        message=message,
+        priority=body.get("priority"),
+        metadata=body.get("metadata") or {},
     )
 
 

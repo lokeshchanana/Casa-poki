@@ -9,11 +9,12 @@ import {
   Maximize2, 
   Minimize2,
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  CheckSquare
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
-export default function AppNavigation({ activeTab, setActiveTab, isKioskMode, toggleKioskMode }) {
+export default function AppNavigation({ activeTab, setActiveTab, isKioskMode, toggleKioskMode, taskBadgeCount = 0 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
 
   return (
@@ -90,6 +91,24 @@ export default function AppNavigation({ activeTab, setActiveTab, isKioskMode, to
           >
             <Sparkles className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
             <span>Social Studio</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('tasks')}
+            className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === 'tasks'
+                ? 'bg-white dark:bg-charcoal-dark text-neutral-900 dark:text-white shadow-sm'
+                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            <CheckSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>Tasks</span>
+            {taskBadgeCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white leading-none">
+                {taskBadgeCount}
+              </span>
+            )}
           </button>
         </div>
 

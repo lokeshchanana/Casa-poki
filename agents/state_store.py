@@ -385,6 +385,31 @@ def init_store() -> None:
         """
     )
 
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS action_tasks (
+            id TEXT PRIMARY KEY,
+            issue_key TEXT UNIQUE NOT NULL,
+            title TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            priority TEXT NOT NULL DEFAULT 'normal',
+            category TEXT NOT NULL DEFAULT 'work',
+            source TEXT NOT NULL DEFAULT 'manual',
+            agent_name TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'open',
+            auto_resolvable INTEGER NOT NULL DEFAULT 1,
+            action_url TEXT DEFAULT '',
+            metadata TEXT DEFAULT '{}',
+            google_task_id TEXT DEFAULT '',
+            google_tasklist_id TEXT DEFAULT '',
+            resolution_note TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            resolved_at TEXT DEFAULT ''
+        )
+        """
+    )
+
     conn.commit()
     conn.close()
 
@@ -2281,6 +2306,270 @@ def set_cached_search(cache_key: str, provider: str, query: str, response_data: 
     )
     conn.commit()
     conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Unified Action Tasks (Hybrid Check-in Dashboard + Google Tasks Sync)
+# ---------------------------------------------------------------------------
+
+def _row_to_action_task(row: tuple) -> Dict[str, Any]:
+    (
+        tid, issue_key, title, description, priority, category, source,
+        agent_name, status, auto_resolvable, action_url, metadata,
+        google_task_id, google_tasklist_id, resolution_note,
+        created_at, updated_at, resolved_at,
+    ) = row
+    try:
+        meta_obj = json.loads(metadata) if metadata else {}
+    except Exception:
+        meta_obj = {}
+    return {
+        "id": tid,
+        "issue_key": issue_key,
+        "title": title,
+        "description": description or "",
+        "priority": priority or "normal",
+        "category": category or "work",
+        "source": source or "manual",
+        "agent_name": agent_name or "",
+        "status": status or "open",
+        "auto_resolvable": bool(auto_resolvable),
+        "action_url": action_url or "",
+        "metadata": meta_obj,
+        "google_task_id": google_task_id or "",
+        "google_tasklist_id": google_tasklist_id or "",
+        "resolution_note": resolution_note or "",
+        "created_at": created_at,
+        "updated_at": updated_at,
+        "resolved_at": resolved_at or "",
+    }
+
+
+_ACTION_TASK_COLS = (
+    "id, issue_key, title, description, priority, category, source, "
+    "agent_name, status, auto_resolvable, action_url, metadata, "
+    "google_task_id, google_tasklist_id, resolution_note, "
+    "created_at, updated_at, resolved_at"
+)
+
+
+def get_action_task(task_id_or_key: str) -> Optional[Dict[str, Any]]:
+    init_store()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        f"SELECT {_ACTION_TASK_COLS} FROM action_tasks WHERE id = ? OR issue_key = ?",
+        (task_id_or_key, task_id_or_key),
+    )
+    r = cur.fetchone()
+    conn.close()
+    return _row_to_action_task(r) if r else None
+
+
+def upsert_action_task(
+    issue_key: str,
+    title: str,
+    description: str = "",
+    priority: str = "normal",
+    category: str = "work",
+    source: str = "manual",
+    agent_name: str = "",
+    status: str = "open",
+    auto_resolvable: bool = True,
+    action_url: str = "",
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Creates or updates an action task keyed by `issue_key` (prevents duplicate alerts)."""
+    import uuid
+    init_store()
+    now = datetime.utcnow().isoformat() + "Z"
+    meta_json = json.dumps(metadata or {})
+    prio = priority if priority in ("high", "normal", "low") else "normal"
+    st = status if status in ("open", "needs_input", "resolved", "dismissed") else "open"
+
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(f"SELECT {_ACTION_TASK_COLS} FROM action_tasks WHERE issue_key = ?", (issue_key,))
+    existing = cur.fetchone()
+
+    if existing:
+        ex = _row_to_action_task(existing)
+        # Reopen if it was previously resolved/dismissed and is being re-triggered as open/needs_input
+        new_resolved_at = "" if st in ("open", "needs_input") else ex.get("resolved_at", "")
+        cur.execute(
+            """
+            UPDATE action_tasks
+            SET title = ?, description = ?, priority = ?, category = ?, source = ?,
+                agent_name = ?, status = ?, auto_resolvable = ?, action_url = ?,
+                metadata = ?, updated_at = ?, resolved_at = ?
+            WHERE id = ?
+            """,
+            (
+                title,
+                description or ex["description"],
+                prio,
+                category or ex["category"],
+                source or ex["source"],
+                agent_name or ex["agent_name"],
+                st,
+                1 if auto_resolvable else 0,
+                action_url or ex["action_url"],
+                meta_json,
+                now,
+                new_resolved_at,
+                ex["id"],
+            ),
+        )
+        tid = ex["id"]
+        created_new = ex["status"] in ("resolved", "dismissed") and st in ("open", "needs_input")
+    else:
+        tid = f"tsk_{uuid.uuid4().hex[:10]}"
+        cur.execute(
+            """
+            INSERT INTO action_tasks (
+                id, issue_key, title, description, priority, category, source,
+                agent_name, status, auto_resolvable, action_url, metadata,
+                google_task_id, google_tasklist_id, resolution_note,
+                created_at, updated_at, resolved_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', ?, ?, '')
+            """,
+            (
+                tid, issue_key, title, description, prio, category, source,
+                agent_name, st, 1 if auto_resolvable else 0, action_url, meta_json,
+                now, now,
+            ),
+        )
+        created_new = True
+
+    conn.commit()
+    cur.execute(f"SELECT {_ACTION_TASK_COLS} FROM action_tasks WHERE id = ?", (tid,))
+    row = cur.fetchone()
+    conn.close()
+    res = _row_to_action_task(row)
+    res["_newly_opened"] = created_new
+    return res
+
+
+def update_action_task_fields(task_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
+    init_store()
+    allowed = {
+        "title", "description", "priority", "category", "status",
+        "action_url", "google_task_id", "google_tasklist_id", "resolution_note",
+        "resolved_at", "metadata",
+    }
+    updates = []
+    values = []
+    for k, v in fields.items():
+        if k not in allowed:
+            continue
+        if k == "metadata" and isinstance(v, dict):
+            v = json.dumps(v)
+        updates.append(f"{k} = ?")
+        values.append(v)
+    if not updates:
+        return get_action_task(task_id)
+    now = datetime.utcnow().isoformat() + "Z"
+    updates.append("updated_at = ?")
+    values.append(now)
+    values.append(task_id)
+
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        f"UPDATE action_tasks SET {', '.join(updates)} WHERE id = ? OR issue_key = ?",
+        (*values, task_id),
+    )
+    conn.commit()
+    conn.close()
+    return get_action_task(task_id)
+
+
+def resolve_action_task(
+    task_id_or_key: str,
+    resolution_note: str = "",
+    status: str = "resolved",
+) -> Optional[Dict[str, Any]]:
+    init_store()
+    existing = get_action_task(task_id_or_key)
+    if not existing:
+        return None
+    now = datetime.utcnow().isoformat() + "Z"
+    st = status if status in ("resolved", "dismissed") else "resolved"
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE action_tasks
+        SET status = ?, resolution_note = ?, updated_at = ?, resolved_at = ?
+        WHERE id = ?
+        """,
+        (st, resolution_note or existing.get("resolution_note", ""), now, now, existing["id"]),
+    )
+    conn.commit()
+    conn.close()
+    return get_action_task(existing["id"])
+
+
+def list_action_tasks(
+    status: Optional[str] = None,
+    priority: Optional[str] = None,
+    category: Optional[str] = None,
+    limit: int = 100,
+) -> List[Dict[str, Any]]:
+    init_store()
+    clauses = []
+    params: List[Any] = []
+    if status:
+        if status == "active":
+            clauses.append("status IN ('open', 'needs_input')")
+        else:
+            clauses.append("status = ?")
+            params.append(status)
+    if priority:
+        clauses.append("priority = ?")
+        params.append(priority)
+    if category:
+        clauses.append("category = ?")
+        params.append(category)
+
+    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = (
+        f"SELECT {_ACTION_TASK_COLS} FROM action_tasks {where_sql} "
+        "ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, "
+        "updated_at DESC LIMIT ?"
+    )
+    params.append(limit)
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(sql, tuple(params))
+    rows = cur.fetchall()
+    conn.close()
+    return [_row_to_action_task(r) for r in rows]
+
+
+def list_open_tasks_by_prefix(prefix: str) -> List[Dict[str, Any]]:
+    init_store()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        f"SELECT {_ACTION_TASK_COLS} FROM action_tasks "
+        "WHERE issue_key LIKE ? AND status IN ('open', 'needs_input')",
+        (f"{prefix}%",),
+    )
+    rows = cur.fetchall()
+    conn.close()
+    return [_row_to_action_task(r) for r in rows]
+
+
+def delete_action_task(task_id: str) -> bool:
+    init_store()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute("DELETE FROM action_tasks WHERE id = ? OR issue_key = ?", (task_id, task_id))
+    deleted = cur.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
 
 
 

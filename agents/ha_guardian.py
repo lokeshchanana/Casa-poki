@@ -595,6 +595,11 @@ async def run_autonomous_monitor(auto_fix: bool = True) -> Dict[str, Any]:
             total_entities=audit.get("total_entities", 0),
             summary=audit.get("summary"),
         )
+        try:
+            from task_hub import resolve_tasks_by_prefix
+            await resolve_tasks_by_prefix("ha:", resolution_note="Home Assistant health check passed (HEALTHY).")
+        except Exception:
+            pass
         return {"ok": True, "status": "HEALTHY", "summary": audit.get("summary"), "actions_taken": []}
 
     if not auto_fix:
@@ -671,6 +676,23 @@ async def run_autonomous_monitor(auto_fix: bool = True) -> Dict[str, Any]:
             target_entities=decision.get("target_entities") or None,
         )
         heal_res["antigravity_decision"] = decision
+        if heal_res.get("status") in ("CRITICAL", "DEGRADED") and not heal_res.get("ok", True):
+            try:
+                from task_hub import create_or_update_task
+                await create_or_update_task(
+                    issue_key="ha:guardian_alert",
+                    title=f"Home Assistant {heal_res.get('status')}: Needs Attention",
+                    description=str(heal_res.get("summary") or audit.get("summary") or "Home Assistant requires manual inspection."),
+                    priority="high",
+                    category="ha",
+                    source="ha_guardian",
+                    agent_name="Hannah Reed",
+                    status="needs_input",
+                    auto_resolvable=True,
+                    action_url="https://checkin.lokeshchanana.com/?tab=office",
+                )
+            except Exception:
+                pass
         return heal_res
 
     return {"ok": True, "status": audit["status"], "audit": audit, "antigravity_decision": decision, "actions_taken": []}

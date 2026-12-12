@@ -47,6 +47,7 @@ WORKSPACE_SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/documents",
     "https://www.googleapis.com/auth/webmasters.readonly",
+    "https://www.googleapis.com/auth/tasks",
 ]
 
 MCP_ENDPOINTS = {
@@ -710,7 +711,239 @@ WORKSPACE_TOOL_DEFINITIONS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "workspace_tasks_list",
+            "description": "Lists tasks from Google Tasks (defaulting to 'Casa-Poki Agent Alerts' or '@default').",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tasklist_id": {"type": "string", "description": "Optional Google Tasklist ID (defaults to Casa-Poki Agent Alerts)."},
+                    "show_completed": {"type": "boolean", "description": "Include completed tasks (default false)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "workspace_tasks_create",
+            "description": "Creates a task in Google Tasks.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "notes": {"type": "string"},
+                    "due_iso": {"type": "string", "description": "Optional RFC3339 due timestamp, e.g. 2026-12-12T17:00:00Z"},
+                    "tasklist_id": {"type": "string"},
+                },
+                "required": ["title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "workspace_tasks_complete",
+            "description": "Marks a Google Task as completed.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "string"},
+                    "tasklist_id": {"type": "string"},
+                },
+                "required": ["task_id"],
+            },
+        },
+    },
 ]
+
+
+# =============================================================================
+# Google Tasks REST API v1 Helpers
+# =============================================================================
+
+TASKS_API_BASE = "https://tasks.googleapis.com/tasks/v1"
+DEFAULT_AGENT_TASKLIST_TITLE = "Casa-Poki Agent Alerts"
+
+
+def has_tasks_scope() -> bool:
+    tokens = _load_tokens()
+    if not tokens:
+        return False
+    scopes = (tokens.get("scope") or "").split()
+    return "https://www.googleapis.com/auth/tasks" in scopes
+
+
+async def _tasks_request(
+    method: str,
+    path: str,
+    json_body: Optional[Dict[str, Any]] = None,
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    token = await get_valid_access_token()
+    if not token:
+        return {"ok": False, "error": "Google Workspace OAuth not connected."}
+    if not has_tasks_scope():
+        return {
+            "ok": False,
+            "needs_reauth": True,
+            "error": "Google Tasks scope not granted yet. Re-authorize via /api/manager/workspace/oauth/url.",
+        }
+    url = f"{TASKS_API_BASE}{path}"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.request(
+                method.upper(),
+                url,
+                headers={"Authorization": f"Bearer {token}"},
+                json=json_body,
+                params=params,
+            )
+            if resp.status_code == 204:
+                return {"ok": True}
+            data = resp.json() if resp.content else {}
+            if resp.status_code >= 400:
+                err_msg = (data.get("error") or {}).get("message") or resp.text[:300]
+                return {"ok": False, "status_code": resp.status_code, "error": err_msg}
+            return {"ok": True, "data": data}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+async def tasks_ensure_list(title: str = DEFAULT_AGENT_TASKLIST_TITLE) -> Dict[str, Any]:
+    res = await _tasks_request("GET", "/users/@me/lists", params={"maxResults": 50})
+    if not res.get("ok"):
+        return res
+    for item in (res.get("data") or {}).get("items", []):
+        if (item.get("title") or "").strip().lower() == title.strip().lower():
+            return {"ok": True, "tasklist_id": item["id"], "title": item["title"]}
+    created = await _tasks_request("POST", "/users/@me/lists", json_body={"title": title})
+    if not created.get("ok"):
+        return created
+    item = created["data"]
+    return {"ok": True, "tasklist_id": item["id"], "title": item.get("title", title)}
+
+
+async def tasks_list_items(tasklist_id: Optional[str] = None, show_completed: bool = False) -> Dict[str, Any]:
+    tl_id = tasklist_id
+    if not tl_id:
+        ensured = await tasks_ensure_list()
+        if not ensured.get("ok"):
+            return ensured
+        tl_id = ensured["tasklist_id"]
+    res = await _tasks_request(
+        "GET",
+        f"/lists/{tl_id}/tasks",
+        params={
+            "maxResults": 100,
+            "showCompleted": "true" if show_completed else "false",
+            "showHidden": "true" if show_completed else "false",
+        },
+    )
+    if not res.get("ok"):
+        return res
+    return {"ok": True, "tasklist_id": tl_id, "items": (res.get("data") or {}).get("items", [])}
+
+
+async def tasks_get_item(task_id: str, tasklist_id: Optional[str] = None) -> Dict[str, Any]:
+    tl_id = tasklist_id
+    if not tl_id:
+        ensured = await tasks_ensure_list()
+        if not ensured.get("ok"):
+            return ensured
+        tl_id = ensured["tasklist_id"]
+    res = await _tasks_request("GET", f"/lists/{tl_id}/tasks/{task_id}")
+    if not res.get("ok"):
+        return res
+    return {"ok": True, "tasklist_id": tl_id, "task": res["data"]}
+
+
+async def tasks_create_item(
+    title: str,
+    notes: str = "",
+    due_iso: str = "",
+    tasklist_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    tl_id = tasklist_id
+    if not tl_id:
+        ensured = await tasks_ensure_list()
+        if not ensured.get("ok"):
+            return ensured
+        tl_id = ensured["tasklist_id"]
+    payload: Dict[str, Any] = {"title": title[:1024], "status": "needsAction"}
+    if notes:
+        payload["notes"] = notes[:8000]
+    if due_iso:
+        payload["due"] = due_iso
+    res = await _tasks_request("POST", f"/lists/{tl_id}/tasks", json_body=payload)
+    if not res.get("ok"):
+        return res
+    return {"ok": True, "tasklist_id": tl_id, "task": res["data"]}
+
+
+async def tasks_update_item(
+    task_id: str,
+    title: Optional[str] = None,
+    notes: Optional[str] = None,
+    status: Optional[str] = None,
+    tasklist_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    tl_id = tasklist_id
+    if not tl_id:
+        ensured = await tasks_ensure_list()
+        if not ensured.get("ok"):
+            return ensured
+        tl_id = ensured["tasklist_id"]
+    payload: Dict[str, Any] = {}
+    if title is not None:
+        payload["title"] = title[:1024]
+    if notes is not None:
+        payload["notes"] = notes[:8000]
+    if status is not None:
+        payload["status"] = status
+        if status == "needsAction":
+            payload["completed"] = None
+    res = await _tasks_request("PATCH", f"/lists/{tl_id}/tasks/{task_id}", json_body=payload)
+    if not res.get("ok"):
+        return res
+    return {"ok": True, "tasklist_id": tl_id, "task": res["data"]}
+
+
+async def tasks_complete_item(
+    task_id: str,
+    resolution_note: str = "",
+    tasklist_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    tl_id = tasklist_id
+    if not tl_id:
+        ensured = await tasks_ensure_list()
+        if not ensured.get("ok"):
+            return ensured
+        tl_id = ensured["tasklist_id"]
+    notes_update = None
+    if resolution_note:
+        existing = await tasks_get_item(task_id, tl_id)
+        if existing.get("ok"):
+            old_notes = (existing.get("task") or {}).get("notes") or ""
+            notes_update = (f"{old_notes}\n\n[Auto-Resolved] {resolution_note}").strip()
+    return await tasks_update_item(
+        task_id=task_id,
+        notes=notes_update,
+        status="completed",
+        tasklist_id=tl_id,
+    )
+
+
+async def tasks_delete_item(task_id: str, tasklist_id: Optional[str] = None) -> Dict[str, Any]:
+    tl_id = tasklist_id
+    if not tl_id:
+        ensured = await tasks_ensure_list()
+        if not ensured.get("ok"):
+            return ensured
+        tl_id = ensured["tasklist_id"]
+    return await _tasks_request("DELETE", f"/lists/{tl_id}/tasks/{task_id}")
 
 
 async def execute_workspace_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -750,4 +983,19 @@ async def execute_workspace_tool(name: str, args: Dict[str, Any]) -> Dict[str, A
         return await workspace_docs_create(args.get("title", "Untitled"), args.get("content", ""))
     if name == "workspace_mcp_discover":
         return await call_google_mcp(args.get("service", "search"), "tools/list")
+    if name == "workspace_tasks_list":
+        return await tasks_list_items(args.get("tasklist_id"), bool(args.get("show_completed")))
+    if name == "workspace_tasks_create":
+        return await tasks_create_item(
+            args.get("title", ""),
+            args.get("notes", ""),
+            args.get("due_iso", ""),
+            args.get("tasklist_id"),
+        )
+    if name == "workspace_tasks_complete":
+        return await tasks_complete_item(
+            args.get("task_id", ""),
+            args.get("resolution_note", ""),
+            args.get("tasklist_id"),
+        )
     return {"ok": False, "error": f"Unknown workspace tool: {name}"}

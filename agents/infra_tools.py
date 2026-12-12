@@ -248,6 +248,14 @@ async def handle_infra_alert(alert_payload: Dict[str, Any]) -> Dict[str, Any]:
             result_summary=f"{monitor_name} is UP.",
             duration_ms=int((time.time() - start_ts) * 1000),
         )
+        try:
+            from task_hub import auto_resolve_task
+            await auto_resolve_task(
+                f"infra:{monitor_name}",
+                resolution_note=f"Uptime Kuma reported '{monitor_name}' recovered (UP).",
+            )
+        except Exception:
+            pass
         return {"ok": True, "action": "acknowledged_up", "monitor": monitor_name}
 
     # Map monitor to container
@@ -276,6 +284,23 @@ async def handle_infra_alert(alert_payload: Dict[str, Any]) -> Dict[str, Any]:
             result_summary=f"Unmapped monitor down: {monitor_name}",
             duration_ms=int((time.time() - start_ts) * 1000),
         )
+        try:
+            from task_hub import create_or_update_task
+            await create_or_update_task(
+                issue_key=f"infra:{monitor_name}",
+                title=f"Service Down: {monitor_name}",
+                description=f"Uptime Kuma reported '{monitor_name}' ({monitor_url}) is DOWN.\nError: {error_msg}\nIan Torres could not map this monitor to a local Docker container for auto-healing.",
+                priority="high",
+                category="infra",
+                source="infra_guardian",
+                agent_name="Ian Torres",
+                status="needs_input",
+                auto_resolvable=True,
+                action_url=monitor_url or "https://checkin.lokeshchanana.com/?tab=office",
+                metadata={"monitor_name": monitor_name, "error": error_msg},
+            )
+        except Exception:
+            pass
         return {"ok": True, "action": "unmapped_monitor", "monitor": monitor_name}
 
     # Pull container logs for diagnosis
@@ -320,6 +345,23 @@ async def handle_infra_alert(alert_payload: Dict[str, Any]) -> Dict[str, Any]:
             result_summary=f"Failed to heal {target_container}: {restart_res.get('error')}",
             duration_ms=int((time.time() - start_ts) * 1000),
         )
+        try:
+            from task_hub import create_or_update_task
+            await create_or_update_task(
+                issue_key=f"infra:{monitor_name}",
+                title=f"Healing Blocked: {monitor_name} ({target_container})",
+                description=f"Uptime Kuma reported '{monitor_name}' ({monitor_url}) DOWN.\nAuto-restart of '{target_container}' failed/blocked: {restart_res.get('error')}\nOriginal error: {error_msg}",
+                priority="high",
+                category="infra",
+                source="infra_guardian",
+                agent_name="Ian Torres",
+                status="needs_input",
+                auto_resolvable=True,
+                action_url=monitor_url or "https://checkin.lokeshchanana.com/?tab=office",
+                metadata={"monitor_name": monitor_name, "container": target_container, "error": restart_res.get("error")},
+            )
+        except Exception:
+            pass
         return {"ok": False, "action": "healing_blocked", "error": restart_res.get("error")}
 
     steps[-1]["status"] = "ok"

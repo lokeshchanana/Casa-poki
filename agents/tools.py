@@ -1072,6 +1072,34 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "manage_action_tasks",
+            "description": "Creates, updates, lists, or auto-resolves tasks in Lokesh's Hybrid Action Center (Check-in Tasks Dashboard + Google Tasks sync for High Priority / Needs Input / Agent Blockers).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["create", "resolve", "list", "sync"],
+                        "description": "'create' to open/update a task, 'resolve' to auto-resolve a task, 'list' to view open tasks, 'sync' to sync with Google Tasks & Gmail.",
+                    },
+                    "issue_key": {
+                        "type": "string",
+                        "description": "Deterministic key for deduplication (e.g. 'infra:cloudflared', 'agent:oauth_needed', 'work:client_followup'). Required for create/resolve.",
+                    },
+                    "title": {"type": "string", "description": "Short actionable title (required for create)."},
+                    "description": {"type": "string", "description": "Details, diagnostics, or what input is needed."},
+                    "priority": {"type": "string", "enum": ["high", "normal", "low"]},
+                    "category": {"type": "string", "enum": ["agent_blocker", "infra", "ha", "gmail", "sms", "work", "crm"]},
+                    "status": {"type": "string", "enum": ["open", "needs_input"]},
+                    "resolution_note": {"type": "string", "description": "Note explaining how the issue was resolved (for resolve)."},
+                },
+                "required": ["action"],
+            },
+        },
+    },
 ]
 
 from social_tools import SOCIAL_TOOL_DEFINITIONS, execute_social_tool
@@ -2689,6 +2717,34 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             res = await _direct_manage_tasks(args)
             res["duration_ms"] = int((time.time() - start_ts) * 1000)
             res["raw_payload_sent"] = args
+            return res
+
+        elif name == "manage_action_tasks":
+            from task_hub import auto_resolve_task, create_or_update_task, sync_with_google_tasks
+            from state_store import list_action_tasks
+            act = args.get("action", "list")
+            if act == "create":
+                issue_key = args.get("issue_key") or f"agent:{int(time.time())}"
+                res = await create_or_update_task(
+                    issue_key=issue_key,
+                    title=args.get("title") or "Agent Needs Input",
+                    description=args.get("description") or "",
+                    priority=args.get("priority") or "high",
+                    category=args.get("category") or "agent_blocker",
+                    source="orchestrator",
+                    agent_name="Agent Hub",
+                    status=args.get("status") or "needs_input",
+                )
+            elif act == "resolve":
+                res = await auto_resolve_task(
+                    args.get("issue_key") or "",
+                    resolution_note=args.get("resolution_note") or "Resolved by agent.",
+                )
+            elif act == "sync":
+                res = await sync_with_google_tasks()
+            else:
+                res = {"ok": True, "tasks": list_action_tasks(status="active", limit=50)}
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
             return res
 
         elif name == "manage_opportunities":
