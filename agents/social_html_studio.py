@@ -439,6 +439,7 @@ Return ONLY a JSON object with a single key `body_html` containing the inner HTM
 async def generate_bespoke_social_image(
     image_prompt: str,
     aspect_hint: str = "4:5 vertical editorial",
+    ref_image_path: Optional[str] = None,
     timeout_sec: int = 95,
 ) -> Optional[str]:
     """
@@ -450,9 +451,18 @@ async def generate_bespoke_social_image(
     os.makedirs(GENERATED_DIR, exist_ok=True)
     slug = f"ai_art_{uuid.uuid4().hex[:10]}"
 
+    ref_clause = (
+        f"\nReference Sheet Anchor (match subject appearance, proportions, and palette strictly): {ref_image_path}"
+        if ref_image_path and os.path.exists(ref_image_path)
+        else ""
+    )
+
     prompt = (
-        f"Use your `image-generator` subagent to generate a single crisp, tasteful {aspect_hint} illustration/scene "
+        f"Use your `image-generator` subagent to generate a single crisp, tasteful {aspect_hint} editorial visual "
         f"with ZERO embedded text, ZERO watermarks, and ZERO distorted faces.\n"
+        f"Prompting Rules: Avoid vague buzzwords ('cinematic', 'realistic', '8k'); use explicit lens/framing "
+        f"(e.g. 24mm architectural or 35mm editorial), natural PNW lighting, and grounded editorial color grading."
+        f"{ref_clause}\n"
         f"Visual Brief: {image_prompt}\n"
         f"Reply ONLY with a JSON object containing the exact absolute file path returned by image-generator: "
         f'{{"image_path": "/absolute/path/to/generated.jpg"}}'

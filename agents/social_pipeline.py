@@ -194,6 +194,7 @@ CHANNEL BEST PRACTICES:
   * Available visual modes: `bespoke_html` (custom editorial typography/SVG), `animated_avatar` (one of 12 expressive Loki 2D vector poses), `real_photo` (authentic Loki & Poki photo), `ai_generated` (original AI editorial scene/illustration).
   * Available visual styles: {', '.join(style_ids)}. DO NOT pick any of these recently used styles: {', '.join(avoid_styles) or 'none'}.
   * Available avatar moods: laughing, thinking, surprised, tablet, pnw_jacket, thumbs_up, clipboard, coffee, keys, pointing.
+  * When `visual_mode` is `ai_generated`, write `ai_image_prompt` using concrete camera/lens + lighting + PNW setting specs (e.g. "24mm architectural lens, overcast PNW daylight, warm interior tungsten glow, cedar-and-slate home exterior, subtle film grain") — NEVER vague buzzwords like "cinematic", "realistic", or "8k".
 
 CRITICAL RELIABILITY RULES:
 - SKIP any article that is off-topic, clickbait, too thin/paywalled to make a solid factual point, or uninteresting to WA buyers/sellers/homeowners.
@@ -1406,7 +1407,7 @@ async def revise_social_post(
         style=style,
         vis=vis,
         source_note=source_note,
-        ai_image_prompt=f"Editorial Pacific Northwest real estate illustration for: {draft.get('headline', '')} — {revision_notes}" if visual_mode == "ai_generated" else "",
+        ai_image_prompt=f"24mm architectural editorial photograph of a Pacific Northwest home and neighborhood reflecting: {draft.get('headline', '')}; overcast diffused daylight, warm interior window glow, natural slate and cedar tones, subtle 35mm film grain — {revision_notes}" if visual_mode == "ai_generated" else "",
         use_agy=use_agy,
     )
 
