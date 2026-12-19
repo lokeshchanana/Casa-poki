@@ -68,6 +68,35 @@ export const SEO_ROUTES = {
       }
     ]
   },
+  '/tools/down-payment-assistance': {
+    title: 'Washington Down Payment Assistance Programs | NWMLS Down Payment Connect',
+    description:
+      'Explore Washington State Housing Finance Commission (WSHFC), county, and municipal down payment assistance programs via NWMLS Down Payment Connect.',
+    canonical: 'https://lokeshchanana.com/tools/down-payment-assistance',
+    ogImage: DEFAULT_OG_IMAGE,
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'Tools', path: '/tools/down-payment-assistance' },
+      { name: 'Down Payment Assistance', path: '/tools/down-payment-assistance' }
+    ],
+    faqs: [
+      {
+        question: 'What is NWMLS Down Payment Connect?',
+        answer:
+          'Down Payment Connect is an official NWMLS member tool powered by Down Payment Resource that helps Washington homebuyers discover state, county, city, and federal down payment and closing cost assistance programs.'
+      },
+      {
+        question: 'Do I have to be a first-time homebuyer to use Washington down payment assistance?',
+        answer:
+          'Not always. While some WSHFC programs such as House Key Opportunity and Covenant Homeownership require first-time buyer status (typically no ownership in the past 3 years), WSHFC Home Advantage does not strictly require you to be a first-time buyer. Final eligibility is verified by a participating lender.'
+      },
+      {
+        question: 'Is this tool a loan pre-approval?',
+        answer:
+          'No. Down Payment Connect provides informational program discovery only. A licensed, WSHFC-participating mortgage lender must verify income, credit, property eligibility, and final loan terms.'
+      }
+    ]
+  },
   '/about': {
     title: 'About Lokesh "Loki" Chanana | Seattle Real Estate',
     description:
@@ -222,7 +251,7 @@ export const SEO_ROUTES = {
       {
         question: 'Why is the Eastside real estate market so competitive?',
         answer:
-          'Anchored by Microsoft headquarters in Redmond and major Amazon, Meta, and Google campuses in Bellevue and Kirkland, the Eastside combines high-compensation tech employment, top-ranked Lake Washington and Bellevue school districts, and constrained single-family land supply.'
+          'Anchored by Microsoft headquarters in Redmond and major Amazon, Meta, and Google campuses in Bellevue and Kirkland, the Eastside combines major tech employment hubs, the Lake Washington and Bellevue school districts, and constrained single-family land supply.'
       }
     ]
   },
@@ -250,9 +279,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/markets/north-sound': {
-    title: 'Snohomish County Real Estate & Lots | Bothell, Lynnwood & Everett',
+    title: 'North Sound Lots & Snohomish County Real Estate | Bothell & Lynnwood',
     description:
-      'Snohomish County WA real estate, residential lots & investment properties in Bothell, Lynnwood, Edmonds, Everett & Marysville — Lokesh Chanana.',
+      'Find North Sound residential lots, infill parcels & investment properties in Snohomish County (Lynnwood, Bothell, Everett & Marysville) — Broker Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/markets/north-sound',
     ogImage: 'https://lokeshchanana.com/hero_north.jpg',
     breadcrumbs: [
@@ -284,7 +313,7 @@ export const SEO_ROUTES = {
     ],
     faqs: [
       {
-        question: 'Why are Kent, Renton, Auburn, and Tacoma popular with both homebuyers and investors?',
+        question: 'What housing and investment options do Kent, Renton, Auburn, and Tacoma offer?',
         answer:
           'South King County (Kent, Renton, Auburn, Covington, Maple Valley) and Pierce County (Tacoma, Puyallup, Gig Harbor, Lakewood) provide strong value per square foot, convenient access to both Seattle/Eastside tech jobs and Joint Base Lewis-McChord (JBLM), and some of the strongest rental yields in Puget Sound.'
       }
@@ -309,9 +338,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/kent': {
-    title: 'Kent, WA Real Estate Agent | Lokesh "Loki" Chanana',
+    title: 'Kent, WA Real Estate Agent & Buyer Broker | Lokesh "Loki" Chanana',
     description:
-      'Buy or sell a home in Kent, WA (East Hill, Lake Meridian, Scenic Hill & Kent Valley) with data-driven Real Estate Broker Lokesh "Loki" Chanana.',
+      'Data-driven Kent, WA real estate agent for East Hill, Lake Meridian, Scenic Hill & Kent Valley homes. Pricing & negotiation — Lokesh "Loki" Chanana.',
     canonical: 'https://lokeshchanana.com/cities/kent',
     ogImage: 'https://lokeshchanana.com/hero_south.jpg',
     breadcrumbs: [
@@ -321,9 +350,9 @@ export const SEO_ROUTES = {
     ],
     faqs: [
       {
-        question: 'What are the most popular neighborhoods to buy a home in Kent, WA?',
+        question: 'Which Kent, WA neighborhoods offer spacious lots, lake access, or Sounder transit?',
         answer:
-          'Kent’s East Hill, Lake Meridian, Panther Lake, Scenic Hill, and West Hill are top residential choices offering spacious lots, parks, and quick access to SR-167, I-5, and the Sounder commuter train to Downtown Seattle.'
+          'Kent’s East Hill, Lake Meridian, Panther Lake, Scenic Hill, and West Hill offer larger residential lots, lakefront parks, and quick access to SR-167, I-5, and the Sounder commuter train to Downtown Seattle.'
       },
       {
         question: 'How fast do homes sell in Kent, Washington?',
@@ -333,9 +362,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/bellevue': {
-    title: 'Bellevue, WA Real Estate Broker | Lokesh Chanana',
+    title: 'Bellevue, WA Real Estate Agent & Tech Broker | Lokesh "Loki" Chanana',
     description:
-      'Luxury & tech relocation real estate broker in Bellevue, WA (West Bellevue, Somerset, Clyde Hill, Bridle Trails & Downtown) — Lokesh "Loki" Chanana.',
+      'Data-driven Bellevue, WA real estate agent for West Bellevue, Somerset, Clyde Hill, Bridle Trails & RSU/tech relocations — Lokesh "Loki" Chanana, Real Broker LLC.',
     canonical: 'https://lokeshchanana.com/cities/bellevue',
     ogImage: 'https://lokeshchanana.com/hero_eastside.jpg',
     breadcrumbs: [
@@ -345,16 +374,21 @@ export const SEO_ROUTES = {
     ],
     faqs: [
       {
-        question: 'What makes Bellevue, WA real estate a top choice for tech relocation buyers?',
+        question: 'What draws tech relocation buyers to Bellevue, WA real estate?',
         answer:
-          'Bellevue combines major Amazon, Microsoft, and Meta employment hubs, nationally ranked Bellevue School District schools, Lake Washington waterfront living, and Sound Transit 2 Line Light Rail connectivity.'
+          'Bellevue combines major Amazon, Microsoft, and Meta employment hubs, the Bellevue School District, Lake Washington waterfront properties, and Sound Transit 2 Line Light Rail connectivity.'
+      },
+      {
+        question: 'Can Bellevue homebuyers use RSU income for jumbo mortgages?',
+        answer:
+          'Yes. Most jumbo lenders serving Bellevue and the Eastside accept vested and unvested RSU compensation with a 2-year history and 3-year vesting continuation—Lokesh connects buyers directly with RSU-friendly local lenders.'
       }
     ]
   },
   '/cities/seattle': {
-    title: 'Seattle, WA Real Estate Agent | Lokesh "Loki" Chanana',
+    title: 'Seattle, WA Real Estate Agent & Buyer Broker | Lokesh "Loki" Chanana',
     description:
-      'Data-driven real estate broker in Seattle, WA covering Queen Anne, Ballard, Capitol Hill, Green Lake, Magnolia & West Seattle — Lokesh "Loki" Chanana.',
+      'Seattle, WA real estate agent for Queen Anne, Ballard, Capitol Hill, Green Lake, Magnolia & West Seattle Craftsman homes, townhomes & DADUs — Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/cities/seattle',
     ogImage: 'https://lokeshchanana.com/hero_seattle.jpg',
     breadcrumbs: [
@@ -385,7 +419,7 @@ export const SEO_ROUTES = {
       {
         question: 'Why are Education Hill and Overlake in Redmond so competitive?',
         answer:
-          'Minutes from Microsoft’s global campus and the new Sound Transit Light Rail stations, Education Hill and Overlake offer top-rated Lake Washington schools and high resale liquidity.'
+          'Minutes from Microsoft’s global campus and the new Sound Transit Light Rail stations, Education Hill and Overlake are served by the Lake Washington School District and experience rapid resale absorption.'
       }
     ]
   },
@@ -402,9 +436,9 @@ export const SEO_ROUTES = {
     ],
     faqs: [
       {
-        question: 'What are the premier waterfront and view neighborhoods in Kirkland, WA?',
+        question: 'Which Kirkland, WA neighborhoods offer Lake Washington waterfront and mountain views?',
         answer:
-          'West of Market, Moss Bay, Houghton, and Juanita offer walkable Lake Washington waterfront parks, panoramic Olympic Mountain views, and immediate access to Google’s Kirkland Urban campus.'
+          'West of Market, Moss Bay, Houghton, and Juanita feature walkable Lake Washington waterfront parks, Olympic Mountain views, and immediate access to Google’s Kirkland Urban campus.'
       },
       {
         question: 'How competitive is buying a home in Kirkland, WA?',
@@ -445,9 +479,9 @@ export const SEO_ROUTES = {
     ],
     faqs: [
       {
-        question: 'What makes Lakeland Hills and Lea Hill in Auburn popular with homebuyers?',
+        question: 'What housing styles and commuter options are available in Lakeland Hills and Lea Hill, Auburn?',
         answer:
-          'Lakeland Hills and Lea Hill offer master-planned parks, walkable town centers, attainable single-family pricing ($565K+ avg target), and easy access to the Auburn Sounder commuter train.'
+          'Lakeland Hills and Lea Hill feature master-planned parks, walkable town centers, attainable single-family pricing ($565K+ avg target), and easy access to the Auburn Sounder commuter train.'
       }
     ]
   },
@@ -464,28 +498,28 @@ export const SEO_ROUTES = {
     ],
     faqs: [
       {
-        question: 'Which Tacoma neighborhoods are best for residential buyers vs. cash-flow investors?',
+        question: 'How do Tacoma neighborhoods differ between historic residential districts and multi-family investment corridors?',
         answer:
-          'North End, Proctor, Old Town, Stadium District, and Point Ruston lead for residential lifestyle and waterfront walkability, while Central/South Tacoma, University Place, and Lakewood near JBLM offer strong multi-family and rental cash flow.'
+          'North End, Proctor, Old Town, Stadium District, and Point Ruston feature historic Craftsman homes and waterfront walkability, while Central/South Tacoma, University Place, and Lakewood near JBLM offer strong multi-family and rental cash flow.'
       }
     ]
   },
   '/cities/puyallup': {
-    title: 'Puyallup, WA Real Estate Agent | Lokesh "Loki" Chanana',
+    title: 'Puyallup & Sumner, WA Real Estate Agent | Lokesh "Loki" Chanana',
     description:
-      'Puyallup & South Hill WA real estate broker for single-family homes, new construction & Sounder commuter communities — Lokesh "Loki" Chanana.',
+      'Puyallup, South Hill & Sumner WA real estate broker for single-family homes, open houses & Sounder commuter communities — Lokesh "Loki" Chanana.',
     canonical: 'https://lokeshchanana.com/cities/puyallup',
     ogImage: 'https://lokeshchanana.com/hero_south.jpg',
     breadcrumbs: [
       { name: 'Home', path: '/' },
       { name: 'South Sound Hub', path: '/markets/south-sound' },
-      { name: 'Puyallup, WA Real Estate', path: '/cities/puyallup' }
+      { name: 'Puyallup & Sumner, WA Real Estate', path: '/cities/puyallup' }
     ],
     faqs: [
       {
-        question: 'Which Puyallup neighborhoods offer newer single-family homes and larger lots?',
+        question: 'Which Puyallup and Sumner neighborhoods offer newer single-family homes and larger lots?',
         answer:
-          'South Hill, Sunrise, and Lexington Hills Woodbridge are popular for modern 2-story floorplans, 3-car garages, and community parks, while Downtown Puyallup offers walkable historic homes near the Sounder station.'
+          'South Hill, Sunrise, and Lexington Hills in Puyallup feature modern 2-story floorplans and 3-car garages, while Downtown Puyallup and neighboring Sumner offer walkable historic homes near Sounder commuter rail stations.'
       }
     ]
   },
@@ -524,6 +558,30 @@ export const SEO_ROUTES = {
         question: 'How has Link Light Rail impacted Lynnwood, WA real estate?',
         answer:
           'Link Light Rail service at Lynnwood City Center gives homeowners traffic-free rail access to Seattle and UW, driving steady demand for both single-family homes in Meadowdale/Martha Lake and infill investment properties.'
+      }
+    ]
+  },
+  '/cities/federal-way': {
+    title: 'Federal Way, WA Real Estate Agent | Lokesh "Loki" Chanana',
+    description:
+      'Federal Way, WA real estate broker for Twin Lakes, Dash Point, Lakota, Redondo & Steel Lake homes near Link Light Rail — Lokesh "Loki" Chanana.',
+    canonical: 'https://lokeshchanana.com/cities/federal-way',
+    ogImage: 'https://lokeshchanana.com/hero_south.jpg',
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'South Sound Hub', path: '/markets/south-sound' },
+      { name: 'Federal Way, WA Real Estate', path: '/cities/federal-way' }
+    ],
+    faqs: [
+      {
+        question: 'Which Federal Way neighborhoods offer Puget Sound views, golf-course living, or Light Rail access?',
+        answer:
+          'Twin Lakes features golf-course communities, Dash Point, Redondo, and Dumas Bay offer Puget Sound waterfront and view properties, and Steel Lake, Mirror Lake, and Lakota provide convenient proximity to I-5 and the Federal Way Link Light Rail extension.'
+      },
+      {
+        question: 'How is Federal Way Link Light Rail affecting local home values?',
+        answer:
+          'The Sound Transit Link Light Rail extension connects Federal Way directly to Sea-Tac Airport and Downtown Seattle, strengthening long-term demand for single-family homes and townhomes across South King County.'
       }
     ]
   }

@@ -22,6 +22,21 @@ const ROUTE_STATIC_CONTENT = {
       }
     ]
   },
+  '/tools/down-payment-assistance': {
+    h1: 'Washington Down Payment Assistance Explorer',
+    lead:
+      'Explore WSHFC, county, and municipal down payment grants, closing cost assistance, and tax credit programs across Washington via NWMLS Down Payment Connect.',
+    sections: [
+      {
+        h2: 'WSHFC & Local Washington Programs',
+        body: 'Review state programs such as Home Advantage, House Key Opportunity, and Covenant Homeownership alongside King, Snohomish, Pierce, and Thurston county assistance options.'
+      },
+      {
+        h2: 'Official NWMLS Down Payment Resource Integration',
+        body: 'Use the interactive Down Payment Connect portal to search potential matching programs and connect with a WSHFC-participating licensed lender for formal verification.'
+      }
+    ]
+  },
   '/about': {
     h1: 'About Lokesh Chanana (Loki) — Real Estate Broker',
     lead:
@@ -96,7 +111,7 @@ const ROUTE_STATIC_CONTENT = {
     sections: [
       {
         h2: 'High-Basis Innovation Corridor Analysis',
-        body: 'Anchored by Microsoft, Amazon, Meta, and Google campuses, the Eastside Tech Core combines top-ranked school districts, Lake Washington waterfront living, and resilient luxury appreciation.'
+        body: 'Anchored by Microsoft, Amazon, Meta, and Google campuses, the Eastside Tech Core combines established school districts, Lake Washington waterfront properties, and strong long-term appreciation.'
       }
     ]
   },

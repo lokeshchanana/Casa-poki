@@ -61,6 +61,10 @@ export default function Footer() {
                <Link to="/cities/renton" className="text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver transition-colors">Renton, WA</Link>
                <Link to="/cities/auburn" className="text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver transition-colors">Auburn, WA</Link>
                <Link to="/cities/tacoma" className="text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver transition-colors">Tacoma, WA</Link>
+               <Link to="/cities/puyallup" className="text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver transition-colors">Puyallup, WA</Link>
+               <Link to="/cities/federal-way" className="text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver transition-colors">Federal Way, WA</Link>
+               <Link to="/cities/bothell" className="text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver transition-colors">Bothell, WA</Link>
+               <Link to="/cities/lynnwood" className="text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver transition-colors">Lynnwood, WA</Link>
              </div>
              <p className="text-[10px] text-charcoal-light dark:text-silver-dark leading-relaxed font-sans">
                Equal Housing Opportunity. Information deemed reliable but not guaranteed. 

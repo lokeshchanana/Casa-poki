@@ -16,7 +16,7 @@ export const CITY_PAGES_DATA = {
     overview: [
       'Kent is the geographic and logistical heart of South King County, offering one of the strongest price-to-square-foot ratios within a 25-minute commute of both Downtown Seattle and the Bellevue/Renton tech corridors.',
       'On Kent’s East Hill, Lake Meridian, and Scenic Hill, buyers find established single-family neighborhoods, cul-de-sacs, and newer construction communities served by the Kent School District. Down in the valley, the Sounder commuter train provides traffic-free rail service directly to King Street Station in Seattle.',
-      'For real estate investors and commercial buyers, Kent represents the premier industrial, aerospace (Blue Origin), and multi-family rental hub between Seattle and Tacoma.'
+      'For real estate investors and commercial buyers, Kent is a major industrial, aerospace (Blue Origin), and multi-family rental hub between Seattle and Tacoma.'
     ]
   },
   bellevue: {
@@ -33,9 +33,9 @@ export const CITY_PAGES_DATA = {
     neighborhoods: ['West Bellevue', 'Clyde Hill', 'Bridle Trails', 'Somerset', 'Crossroads', 'Downtown Bellevue', 'Wilburton'],
     commuteHighlights: 'Anchored by Amazon, Microsoft, Meta & Symetra campuses; I-405, I-90, SR-520, and Sound Transit 2 Line Light Rail.',
     overview: [
-      'Bellevue is the crown jewel of the Eastside real estate market, combining a gleaming high-rise urban core with some of the most sought-after luxury residential neighborhoods in the Pacific Northwest.',
+      'Bellevue anchors the Eastside real estate market, combining a high-rise urban core with established single-family and luxury residential neighborhoods.',
       'Driven by tens of thousands of high-compensation tech roles at Amazon’s Bellevue headquarters, Microsoft in neighboring Redmond, and Meta in the Spring District, Bellevue real estate exhibits extraordinary price resilience and rapid absorption.',
-      'Buyers gravitate to Bellevue for its nationally ranked Bellevue School District, Lake Washington waterfront estates in West Bellevue, panoramic view homes in Somerset, and zero city income tax.'
+      'Buyers look to Bellevue for properties within the Bellevue School District, Lake Washington waterfront estates in West Bellevue, panoramic view homes in Somerset, and zero city income tax.'
     ]
   },
   seattle: {
@@ -72,7 +72,7 @@ export const CITY_PAGES_DATA = {
     commuteHighlights: 'Global home of Microsoft, Nintendo of America & SpaceX Starlink; SR-520 and newly expanded Redmond Light Rail stations.',
     overview: [
       'As the global headquarters of Microsoft and a major hub for SpaceX, Nintendo, and Meta Reality Labs, Redmond experiences relentless housing demand from relocating engineers, product leaders, and executives.',
-      'Neighborhoods like Education Hill, Overlake, and Redmond Ridge offer top-tier Lake Washington School District schools, miles of wooded trails along the Sammamish River, and quick access to Lake Sammamish.',
+      'Neighborhoods like Education Hill, Overlake, and Redmond Ridge are served by the Lake Washington School District and feature wooded trails along the Sammamish River and quick access to Lake Sammamish.',
       'With the Sound Transit 2 Line connecting Redmond Technology Station and Downtown Redmond directly to Bellevue and Seattle, transit-proximate homes and townhomes in Redmond are seeing strong long-term appreciation.'
     ]
   },
@@ -90,8 +90,8 @@ export const CITY_PAGES_DATA = {
     neighborhoods: ['Moss Bay', 'Houghton', 'West of Market', 'Juanita', 'Bridle Trails', 'Finn Hill', 'Totem Lake'],
     commuteHighlights: 'Home to Google’s Kirkland Urban campus; immediate I-405 & SR-520 access to Bellevue, Redmond, and Seattle.',
     overview: [
-      'Kirkland offers the premier walkable waterfront lifestyle on the Eastside, anchored by Marina Park, boutique dining in Moss Bay, and Google’s expansive Kirkland Urban campus.',
-      'West of Market and Houghton represent some of the most coveted view and waterfront residential pockets in Washington, while Juanita, Finn Hill, and the revitalized Village at Totem Lake provide vibrant options for families and tech professionals.',
+      'Kirkland features a walkable Lake Washington waterfront corridor anchored by Marina Park, dining in Moss Bay, and Google’s Kirkland Urban campus.',
+      'West of Market and Houghton feature Lake Washington view and waterfront residential pockets, while Juanita, Finn Hill, and the Village at Totem Lake offer townhomes, condos, and single-family neighborhoods.',
       'As a data-driven Kirkland real estate agent, Lokesh helps buyers evaluate pre-inspections, RSU-backed jumbo financing, and micro-neighborhood comp velocity across Lake Washington School District boundaries.'
     ]
   },
@@ -128,7 +128,7 @@ export const CITY_PAGES_DATA = {
     commuteHighlights: 'Auburn Station Sounder Commuter Train to Seattle, SR-167, SR-18 to I-90, and I-5.',
     overview: [
       'Spanning the border of King and Pierce counties, Auburn delivers exceptional residential value, particularly in master-planned communities like Lakeland Hills and scenic plateaus like Lea Hill near Green River College.',
-      'First-time buyers, move-up families, and buy-and-hold investors target Auburn for its attainable price points, newer 2000s+ housing stock, and direct Sounder train connectivity to Seattle.'
+      'First-time buyers, move-up buyers, and buy-and-hold investors target Auburn for its attainable price points, newer 2000s+ housing stock, and direct Sounder train connectivity to Seattle.'
     ]
   },
   tacoma: {
@@ -153,18 +153,18 @@ export const CITY_PAGES_DATA = {
     slug: 'puyallup',
     city: 'Puyallup',
     county: 'Pierce County',
-    regionTag: 'South Sound Hub • South Hill, Sunrise & Valley Living',
+    regionTag: 'South Sound Hub • South Hill, Sunrise & Sumner Valley',
     avgPrice: '$575K+',
     avgDom: '20 Days',
     heroImage: '/hero_south.jpg',
     mapImage: '/map_south.webp',
     parentMarketLink: '/markets/south-sound',
     parentMarketName: 'South Sound Hub',
-    neighborhoods: ['South Hill', 'Sunrise', 'Lexington Hills', 'Downtown Puyallup', 'Edgewood', 'Sumner'],
-    commuteHighlights: 'Puyallup Sounder Commuter Rail to Downtown Seattle, SR-512, SR-167, and quick access to Tacoma and JBLM.',
+    neighborhoods: ['South Hill', 'Sunrise', 'Lexington Hills', 'Downtown Puyallup', 'Sumner', 'Edgewood'],
+    commuteHighlights: 'Puyallup & Sumner Sounder Commuter Rail stations to Downtown Seattle, SR-512, SR-167, and quick access to Tacoma and JBLM.',
     overview: [
-      'Puyallup blends walkable historic charm in Downtown Puyallup with spacious, newer master-planned communities across South Hill, Sunrise, and Lexington Hills—making it one of Pierce County’s most sought-after destinations for move-up families and first-time buyers.',
-      'With direct Sounder commuter rail service to Seattle, strong square-footage value compared to King County, and easy access to SR-512 and SR-167, Puyallup consistently attracts buyers seeking 3-car garages, larger lots, and modern floorplans.'
+      'Puyallup and neighboring Sumner blend walkable historic valley charm with spacious, newer master-planned communities across South Hill, Sunrise, and Lexington Hills—making East Pierce County a major market for move-up and first-time homebuyers.',
+      'With direct Sounder commuter rail service from both Puyallup and Sumner stations to Seattle, strong square-footage value compared to King County, and easy access to SR-512 and SR-167, the Puyallup–Sumner corridor consistently attracts buyers seeking 3-car garages, larger lots, and modern floorplans.'
     ]
   },
   bothell: {
@@ -201,6 +201,24 @@ export const CITY_PAGES_DATA = {
     overview: [
       'Anchored by the Sound Transit Link Light Rail station at Lynnwood City Center, Lynnwood is one of Snohomish County’s fastest-growing transit-oriented hubs for commuters heading into Seattle and Bellevue.',
       'Buyers and investors target Meadowdale, Picnic Point, and Martha Lake for generous single-family lot sizes, infill/DADU potential, and significantly lower entry prices compared to North Seattle and the Eastside.'
+    ]
+  },
+  'federal-way': {
+    slug: 'federal-way',
+    city: 'Federal Way',
+    county: 'King County',
+    regionTag: 'South King County • Puget Sound Views & Light Rail Hub',
+    avgPrice: '$615K+',
+    avgDom: '18 Days',
+    heroImage: '/hero_south.jpg',
+    mapImage: '/map_south.webp',
+    parentMarketLink: '/markets/south-sound',
+    parentMarketName: 'South Sound & South King County',
+    neighborhoods: ['Twin Lakes', 'Dash Point', 'Lakota', 'Redondo', 'Steel Lake', 'Mirror Lake', 'Dumas Bay'],
+    commuteHighlights: 'Federal Way Link Light Rail extension to Seattle & Sea-Tac, I-5, SR-99, SR-18, and 15 minutes to Downtown Tacoma.',
+    overview: [
+      'Positioned along Puget Sound between Seattle and Tacoma, Federal Way combines established golf-course and coastal neighborhoods like Twin Lakes, Dash Point, Redondo, and Lakota with major transit investment from the Sound Transit Link Light Rail extension.',
+      'Buyers find rare Puget Sound view homes, larger mid-century and 1990s+ single-family lots, and strong price-per-square-foot value compared to Seattle and the Eastside—making Federal Way a high-opportunity market for both primary homeowners and long-term investors.'
     ]
   }
 };

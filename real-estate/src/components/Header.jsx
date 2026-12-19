@@ -10,6 +10,7 @@ export default function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [marketsOpen, setMarketsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
@@ -85,8 +86,27 @@ export default function Header() {
                       <Link to="/cities/renton" className="py-1 text-[11px] text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Renton</Link>
                       <Link to="/cities/auburn" className="py-1 text-[11px] text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Auburn</Link>
                       <Link to="/cities/tacoma" className="py-1 text-[11px] text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Tacoma</Link>
+                      <Link to="/cities/puyallup" className="py-1 text-[11px] text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Puyallup</Link>
+                      <Link to="/cities/federal-way" className="py-1 text-[11px] text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Federal Way</Link>
+                      <Link to="/cities/bothell" className="py-1 text-[11px] text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Bothell</Link>
+                      <Link to="/cities/lynnwood" className="py-1 text-[11px] text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Lynnwood</Link>
                     </div>
                   </div>
+                </div>
+              )}
+            </div>
+
+            <div 
+              className="relative"
+              onMouseEnter={() => setToolsOpen(true)}
+              onMouseLeave={() => setToolsOpen(false)}
+            >
+              <button className="text-xs font-bold uppercase tracking-widest text-charcoal-light hover:text-charcoal dark:text-silver-dark dark:hover:text-silver transition-colors py-2">
+                Tools
+              </button>
+              {toolsOpen && (
+                <div className="absolute top-full right-0 w-60 bg-white dark:bg-charcoal-dark border border-silver/20 shadow-xl py-2">
+                  <Link to="/tools/down-payment-assistance" className="block px-4 py-2 text-xs uppercase tracking-widest text-charcoal dark:text-silver hover:bg-ivory dark:hover:bg-charcoal">Down Payment Assistance</Link>
                 </div>
               )}
             </div>
@@ -174,7 +194,18 @@ export default function Header() {
                   <Link to="/cities/renton" onClick={() => setMobileMenuOpen(false)} className="text-xs text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Renton, WA</Link>
                   <Link to="/cities/auburn" onClick={() => setMobileMenuOpen(false)} className="text-xs text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Auburn, WA</Link>
                   <Link to="/cities/tacoma" onClick={() => setMobileMenuOpen(false)} className="text-xs text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Tacoma, WA</Link>
+                  <Link to="/cities/puyallup" onClick={() => setMobileMenuOpen(false)} className="text-xs text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Puyallup, WA</Link>
+                  <Link to="/cities/federal-way" onClick={() => setMobileMenuOpen(false)} className="text-xs text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Federal Way, WA</Link>
+                  <Link to="/cities/bothell" onClick={() => setMobileMenuOpen(false)} className="text-xs text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Bothell, WA</Link>
+                  <Link to="/cities/lynnwood" onClick={() => setMobileMenuOpen(false)} className="text-xs text-charcoal-light dark:text-silver-dark hover:text-charcoal dark:hover:text-silver">Lynnwood, WA</Link>
                 </div>
+              </div>
+            </div>
+
+            <div className="border-t border-silver/20 pt-4">
+              <p className="text-xs font-bold uppercase tracking-widest text-silver-dark mb-4">Tools</p>
+              <div className="space-y-4 pl-4">
+                <Link to="/tools/down-payment-assistance" onClick={() => setMobileMenuOpen(false)} className="block text-xs uppercase tracking-widest text-charcoal dark:text-silver">Down Payment Assistance</Link>
               </div>
             </div>
 

@@ -25,8 +25,8 @@ export default function MarketPage() {
             
 <div className="space-y-4">
   <p>The Eastside Tech Core, encompassing the thriving municipalities of Bellevue, Kirkland, Redmond, Sammamish, Issaquah, and Woodinville, serves as the economic and technological powerhouse of the Pacific Northwest. Often referred to as the Silicon Valley of the North, this region is fundamentally anchored by the massive corporate campuses of Microsoft, Amazon, Meta, and a rapidly expanding ecosystem of tech startups.</p>
-  <p>Real estate within this high-basis innovation corridor is characterized by exceptional appreciation, driven heavily by high-income tech demographics and constrained luxury inventory. The architectural landscape ranges from hyper-modern new construction in West Bellevue to expansive, equestrian-style estates in Woodinville’s famed wine country. Kirkland offers a premier waterfront lifestyle on Lake Washington, blending boutique urban walkability with resort-like exclusivity.</p>
-  <p>For buyers, the Eastside is fiercely competitive but offers unparalleled access to the state's highest-rated public school districts, immaculate parks, and world-class retail infrastructure. For sellers and investors, the sustained influx of specialized talent provides a deep, recession-resistant buyer pool that continually pushes property values upward.</p>
+  <p>Real estate within this high-basis innovation corridor is characterized by strong long-term appreciation, driven by major tech employment centers and constrained land supply. The architectural landscape ranges from modern new construction in West Bellevue to expansive, equestrian-style estates in Woodinville’s wine country. Kirkland features Lake Washington waterfront access blending urban walkability with lakefront recreation.</p>
+  <p>For buyers, the Eastside is competitive and includes established public school districts, lakeside parks, and regional retail infrastructure. For sellers and investors, sustained employment growth provides a deep buyer pool across single-family, townhome, and condominium inventory.</p>
 </div>
 
             

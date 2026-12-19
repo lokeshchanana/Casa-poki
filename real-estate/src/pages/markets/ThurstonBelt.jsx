@@ -26,7 +26,7 @@ export default function MarketPage() {
 <div className="space-y-4">
   <p>The Capital & Exurban Fringe, encompassing Thurston County municipalities like Olympia, Lacey, Tumwater, and Yelm, represents the southernmost boundary of the Greater Seattle economic sphere. This region is fundamentally stabilized by the Washington State government, which provides a massive, highly recession-resistant employment base.</p>
   <p>Real estate here is defined by immense space value. Buyers migrating to the Thurston Belt are typically seeking acreage, equestrian properties, or substantial square footage that would be cost-prohibitive in King or Pierce counties. Olympia, the state capital, offers a vibrant, independent cultural scene and historic waterfront, while Lacey and Tumwater have seen explosive growth in master-planned communities and modern retail centers.</p>
-  <p>In the era of remote work, the Exurban Fringe has seen unprecedented demand. Families and professionals are willingly trading proximity to Seattle for a slower pace of life, massive evergreen-lined properties, and direct access to the natural wonders of the South Sound and the Olympic Peninsula, all while maintaining connectivity to the I-5 corridor.</p>
+  <p>In the era of remote work, the Exurban Fringe has seen unprecedented demand. Remote-work buyers and commuters are willingly trading proximity to Seattle for a slower pace of life, massive evergreen-lined properties, and direct access to the natural wonders of the South Sound and the Olympic Peninsula, all while maintaining connectivity to the I-5 corridor.</p>
 </div>
 
             
