@@ -2,22 +2,30 @@ import React, { useState, useEffect } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import AppNavigation from './components/AppNavigation';
 import OpenHouseSignIn from './components/OpenHouseSignIn';
-import ManagerChat from './components/ManagerChat';
-import OfficeFloor from './components/OfficeFloor';
+import AgentView from './components/AgentView';
 import SocialStudio from './components/SocialStudio';
-import TasksDashboard from './components/TasksDashboard';
 
 export default function App() {
-  const [taskBadgeCount, setTaskBadgeCount] = useState(0);
+  const [agentBadgeCount, setAgentBadgeCount] = useState(0);
   const [activeTab, setActiveTab] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
-    if (tabParam === 'manager' || tabParam === 'crm' || tabParam === 'chat') return 'manager';
-    if (tabParam === 'office' || tabParam === 'floor') return 'office';
+    if (
+      tabParam === 'agentview' ||
+      tabParam === 'manager' ||
+      tabParam === 'crm' ||
+      tabParam === 'chat' ||
+      tabParam === 'office' ||
+      tabParam === 'floor' ||
+      tabParam === 'tasks' ||
+      tabParam === 'actions'
+    ) {
+      return 'agentview';
+    }
     if (tabParam === 'social' || tabParam === 'studio') return 'social';
-    if (tabParam === 'tasks' || tabParam === 'actions') return 'tasks';
+    if (tabParam === 'checkin') return 'checkin';
     const saved = localStorage.getItem('checkin_active_tab');
-    if (saved === 'crm') return 'manager';
+    if (['crm', 'manager', 'office', 'tasks'].includes(saved)) return 'agentview';
     return saved || 'checkin';
   });
 
@@ -26,19 +34,25 @@ export default function App() {
   }, [activeTab]);
 
   useEffect(() => {
-    const loadTaskCount = async () => {
+    const loadBadge = async () => {
       try {
-        const res = await fetch('/api/manager/tasks?status=active&limit=50');
-        const data = await res.json();
-        if (data.ok && data.counts) {
-          setTaskBadgeCount((data.counts.high_priority || 0) || (data.counts.active || 0));
-        }
+        const [taskRes, socialRes, monRes] = await Promise.allSettled([
+          fetch('/api/manager/tasks?status=active&limit=50').then((r) => r.json()),
+          fetch('/api/manager/social/posts?status=PENDING_APPROVAL&limit=25').then((r) => r.json()),
+          fetch('/api/manager/office/monitors').then((r) => r.json()),
+        ]);
+        const tCount = taskRes.status === 'fulfilled' && taskRes.value?.ok ? (taskRes.value.counts?.active || 0) : 0;
+        const sCount = socialRes.status === 'fulfilled' && socialRes.value?.ok ? (socialRes.value.posts?.length || 0) : 0;
+        const mCount = monRes.status === 'fulfilled' && monRes.value?.ok
+          ? (monRes.value.monitors || []).filter((m) => String(m.status || '').toUpperCase() !== 'UP').length
+          : 0;
+        setAgentBadgeCount(tCount + sCount + mCount);
       } catch {
         // ignore background badge fetch errors
       }
     };
-    loadTaskCount();
-    const t = setInterval(loadTaskCount, 60000);
+    loadBadge();
+    const t = setInterval(loadBadge, 60000);
     return () => clearInterval(t);
   }, []);
 
@@ -48,24 +62,21 @@ export default function App() {
         <AppNavigation 
           activeTab={activeTab} 
           setActiveTab={setActiveTab}
-          taskBadgeCount={taskBadgeCount}
+          agentBadgeCount={agentBadgeCount}
         />
         
         <main className="flex-1 flex flex-col">
           {activeTab === 'checkin' && (
-            <OpenHouseSignIn onOpenCrm={() => setActiveTab('manager')} />
+            <OpenHouseSignIn onOpenCrm={() => setActiveTab('agentview')} />
           )}
-          {activeTab === 'manager' && (
-            <ManagerChat onBackToCheckIn={() => setActiveTab('checkin')} />
-          )}
-          {activeTab === 'office' && (
-            <OfficeFloor onOpenChat={() => setActiveTab('manager')} />
+          {activeTab === 'agentview' && (
+            <AgentView
+              onCountsChange={(n) => setAgentBadgeCount(n)}
+              onOpenSocial={() => setActiveTab('social')}
+            />
           )}
           {activeTab === 'social' && (
             <SocialStudio />
-          )}
-          {activeTab === 'tasks' && (
-            <TasksDashboard onCountsChange={(c) => setTaskBadgeCount((c.high_priority || 0) || (c.active || 0))} />
           )}
         </main>
       </div>

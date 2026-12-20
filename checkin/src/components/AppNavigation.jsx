@@ -1,20 +1,16 @@
 import React from 'react';
 import { 
   ClipboardList, 
-  MessageSquareCode, 
-  BrainCircuit,
-  Users,
+  Activity,
   Sun, 
   Moon, 
   Maximize2, 
   Minimize2,
   Sparkles,
-  ShieldCheck,
-  CheckSquare
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
-export default function AppNavigation({ activeTab, setActiveTab, isKioskMode, toggleKioskMode, taskBadgeCount = 0 }) {
+export default function AppNavigation({ activeTab, setActiveTab, isKioskMode, toggleKioskMode, agentBadgeCount = 0 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
 
   return (
@@ -55,29 +51,20 @@ export default function AppNavigation({ activeTab, setActiveTab, isKioskMode, to
 
           <button
             type="button"
-            onClick={() => setActiveTab('manager')}
+            onClick={() => setActiveTab('agentview')}
             className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'manager'
+              activeTab === 'agentview'
                 ? 'bg-white dark:bg-charcoal-dark text-neutral-900 dark:text-white shadow-sm'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
             }`}
           >
-            <BrainCircuit className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-            <span>Manager</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Manager + IT + Auditor Active" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('office')}
-            className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'office'
-                ? 'bg-white dark:bg-charcoal-dark text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            <span>Agent Logs</span>
+            <Activity className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span>Agent View</span>
+            {agentBadgeCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white leading-none">
+                {agentBadgeCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -91,24 +78,6 @@ export default function AppNavigation({ activeTab, setActiveTab, isKioskMode, to
           >
             <Sparkles className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
             <span>Social Studio</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('tasks')}
-            className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'tasks'
-                ? 'bg-white dark:bg-charcoal-dark text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            <CheckSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Tasks</span>
-            {taskBadgeCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white leading-none">
-                {taskBadgeCount}
-              </span>
-            )}
           </button>
         </div>
 

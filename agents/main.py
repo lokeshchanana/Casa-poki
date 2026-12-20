@@ -1,8 +1,9 @@
 import asyncio
+import os
 from typing import Any, Dict, List, Optional
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from infra_tools import (
@@ -11,27 +12,18 @@ from infra_tools import (
     list_docker_containers,
     restart_container,
 )
-from multimodal import save_and_extract_attachment
 from n8n_catalog import get_n8n_workflows
-from orchestrator import (
-    DEFAULT_MODEL,
-    DEFAULT_TASK_BUDGET,
-    resume_approved_tool,
-    run_multi_agent_pipeline,
-)
 from state_store import (
     add_lesson,
     cancel_post_close_drip,
-    clear_chat_history,
     delete_lesson,
-    get_chat_history,
     get_office_floor_state,
     get_recent_request_flows,
     get_request_flow_stats,
     get_system_summary,
     init_store,
-    list_chat_sessions,
 )
+DEFAULT_MODEL = os.environ.get("AGY_MODEL_BALANCED", "gemini-4-hydrogen-medium")
 import vector_memory
 from webhooks import (
     handle_bill_intake,
@@ -63,19 +55,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-class ChatRequest(BaseModel):
-    chatInput: str
-    sessionId: Optional[str] = "manager_default"
-    tokenBudget: Optional[int] = DEFAULT_TASK_BUDGET
-    attachments: Optional[List[Dict[str, Any]]] = None
-
-
-class ApprovalRequest(BaseModel):
-    approvalId: str
-    decision: str
-    editedArgs: Optional[Dict[str, Any]] = None
 
 
 class LessonRequest(BaseModel):
@@ -334,65 +313,6 @@ def memory_query(req: MemoryQueryRequest) -> dict:
         top_k=req.top_k or 4,
     )
     return {"ok": True, "query": req.query, "matches": matches, "count": len(matches)}
-
-
-@app.get("/api/manager/chat/sessions")
-async def manager_chat_sessions(limit: int = 30):
-    return {"ok": True, "sessions": list_chat_sessions(limit=limit)}
-
-
-@app.get("/api/manager/chat/history")
-async def manager_chat_history(sessionId: Optional[str] = "manager_primary", limit: int = 50):
-    msgs = get_chat_history(sessionId or "manager_primary", limit=limit)
-    return {"ok": True, "sessionId": sessionId, "messages": msgs}
-
-
-@app.delete("/api/manager/chat/history")
-async def manager_delete_chat_history(sessionId: Optional[str] = "manager_primary"):
-    clear_chat_history(sessionId or "manager_primary")
-    return {"ok": True, "sessionId": sessionId}
-
-
-@app.post("/api/manager/chat")
-async def manager_chat(req: ChatRequest):
-    if not req.chatInput or not req.chatInput.strip():
-        raise HTTPException(status_code=400, detail="chatInput is required")
-
-    budget = req.tokenBudget or DEFAULT_TASK_BUDGET
-    return StreamingResponse(
-        run_multi_agent_pipeline(
-            user_message=req.chatInput.strip(),
-            session_id=req.sessionId or "manager_primary",
-            token_budget=budget,
-            attachments=req.attachments,
-        ),
-        media_type="application/x-ndjson",
-    )
-
-
-@app.post("/api/manager/upload")
-async def manager_upload(file: UploadFile = File(...)) -> dict:
-    raw = await file.read()
-    res = save_and_extract_attachment(
-        filename=file.filename or "upload.bin",
-        content_bytes=raw,
-        content_type=file.content_type or "",
-    )
-    if not res.get("ok"):
-        raise HTTPException(status_code=400, detail=res.get("error", "Upload failed"))
-    return res
-
-
-@app.post("/api/manager/chat/approve")
-async def manager_chat_approve(req: ApprovalRequest) -> dict:
-    res = await resume_approved_tool(
-        approval_id=req.approvalId,
-        decision=req.decision,
-        edited_args=req.editedArgs,
-    )
-    if not res.get("ok"):
-        raise HTTPException(status_code=400, detail=res.get("error", "Approval failed"))
-    return res
 
 
 @app.get("/api/manager/workspace/status")

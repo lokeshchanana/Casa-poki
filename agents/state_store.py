@@ -1143,15 +1143,6 @@ def get_request_flow_stats() -> Dict[str, Any]:
 
 OFFICE_PERSONAS = [
     {
-        "id": "manager",
-        "name": "Marcus Vance",
-        "role": "General Manager & Orchestrator",
-        "station": "Corner Office Suite",
-        "avatar": "👔",
-        "color": "indigo",
-        "default_activity": "Reviewing client portfolios & delegating requests",
-    },
-    {
         "id": "it",
         "name": "Ian Torres",
         "role": "IT Systems & Infrastructure Guardian",
