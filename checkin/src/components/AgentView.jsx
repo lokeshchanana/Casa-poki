@@ -256,8 +256,17 @@ export default function AgentView({ onCountsChange, onOpenSocial }) {
         data: m,
       });
     }
+    const upMonitorNames = new Set(
+      monitors
+        .filter((m) => String(m.status || '').toUpperCase() === 'UP')
+        .map((m) => String(m.name || '').trim().toLowerCase())
+    );
     for (const c of containers) {
       if (String(c.state || '').toLowerCase() === 'running') continue;
+      // Ignore clean one-shot init/migration containers that exited with code 0
+      if (String(c.state || '').toLowerCase() === 'exited' && /exited\s*\(0\)/i.test(String(c.status || ''))) {
+        continue;
+      }
       if (!matchQ(c.name, c.image, c.status, c.state, 'container')) continue;
       issues.push({
         key: `container:${c.id || c.name}`,
@@ -270,7 +279,15 @@ export default function AgentView({ onCountsChange, onOpenSocial }) {
         data: c,
       });
     }
-    const failedFlows = flows.filter((f) => isIssueStatus(f.status)).slice(0, 30);
+    const failedFlows = flows.filter((f) => {
+      if (!isIssueStatus(f.status)) return false;
+      // Don't keep historical monitor-down alerts in Issues once the monitor is back UP
+      const titleMatch = String(f.title || '').match(/^Infra Alert:\s*(.+?)\s+is\s+DOWN$/i);
+      if (titleMatch && upMonitorNames.has(titleMatch[1].trim().toLowerCase())) {
+        return false;
+      }
+      return true;
+    }).slice(0, 30);
     for (const f of failedFlows) {
       if (!matchQ(f.title, f.source, f.result_summary, (f.agents_involved || []).join(' '))) continue;
       issues.push({
