@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Phone, 
   Mail, 
@@ -12,6 +12,7 @@ import {
   MapPin, 
   Sparkles, 
   RotateCcw,
+  RefreshCw,
   Navigation,
   Sun,
   Moon,
@@ -91,6 +92,98 @@ export default function OpenHouseSignIn({ onOpenCrm }) {
       return [];
     }
   });
+  const [isSyncingRoster, setIsSyncingRoster] = useState(false);
+  const [syncMessage, setSyncMessage] = useState(null);
+  const rosterRef = useRef(roster);
+  useEffect(() => {
+    rosterRef.current = roster;
+  }, [roster]);
+
+  const isPendingSync = (entry) =>
+    Boolean(entry?.pendingSync || String(entry?.id || '').startsWith('local-'));
+  const pendingCount = roster.filter(isPendingSync).length;
+
+  const syncPendingEntries = useCallback(async ({ silent = false } = {}) => {
+    const current = rosterRef.current || [];
+    const pending = current.filter(
+      (entry) => entry?.pendingSync || String(entry?.id || '').startsWith('local-')
+    );
+    if (pending.length === 0) return;
+
+    setIsSyncingRoster(true);
+    if (!silent) setSyncMessage(null);
+
+    let syncedCount = 0;
+    const updatedMap = new Map();
+
+    for (const entry of pending) {
+      const payload = entry.rawPayload || {
+        name: (entry.name || '').trim(),
+        phone: (entry.phone || '').trim(),
+        email: (entry.email || '').trim().toLowerCase(),
+        feedback: (entry.feedback || '').trim(),
+        working_with_agent: entry.workingWithAgent || 'No',
+        agent_name: '',
+        current_needs: Array.isArray(entry.needs) ? entry.needs : (entry.needs ? [entry.needs] : []),
+        city: (entry.market || '').trim(),
+        market: (entry.market || '').trim(),
+        lead_source: 'Open House',
+        property_address: (entry.property || '').trim(),
+        submitted_at: new Date().toISOString()
+      };
+      try {
+        const res = await fetch('/api/manager/webhook/open-house-sign-in', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({ success: res.ok }));
+        if (res.ok && data.success !== false) {
+          syncedCount += 1;
+          const cleaned = {
+            ...entry,
+            id: data.personId || `synced-${Date.now()}-${syncedCount}`,
+            name: data.name || entry.name,
+            pendingSync: false
+          };
+          delete cleaned.rawPayload;
+          updatedMap.set(entry.id, cleaned);
+        }
+      } catch (err) {
+        console.warn('Retry sync failed for', entry.name, err);
+      }
+    }
+
+    if (updatedMap.size > 0) {
+      setRoster((prev) => {
+        const next = prev.map((r) => updatedMap.get(r.id) || r);
+        localStorage.setItem('oh_sign_in_roster', JSON.stringify(next));
+        return next;
+      });
+    }
+
+    const remaining = pending.length - syncedCount;
+    if (!silent || syncedCount > 0) {
+      setSyncMessage(
+        remaining === 0
+          ? `Synced ${syncedCount} pending visitor${syncedCount === 1 ? '' : 's'} to CRM.`
+          : `Synced ${syncedCount} of ${pending.length}. ${remaining} still pending.`
+      );
+      setTimeout(() => setSyncMessage(null), 5000);
+    }
+    setIsSyncingRoster(false);
+  }, []);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      syncPendingEntries({ silent: true });
+    };
+    window.addEventListener('online', handleOnline);
+    if (navigator.onLine) {
+      syncPendingEntries({ silent: true });
+    }
+    return () => window.removeEventListener('online', handleOnline);
+  }, [syncPendingEntries]);
 
   // Save config changes
   useEffect(() => {
@@ -347,7 +440,9 @@ export default function OpenHouseSignIn({ onOpenCrm }) {
         needs: payload.current_needs,
         market: payload.city,
         property: payload.property_address,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        pendingSync: true,
+        rawPayload: payload
       };
       const updatedRoster = [newEntry, ...roster];
       setRoster(updatedRoster);
@@ -473,6 +568,11 @@ export default function OpenHouseSignIn({ onOpenCrm }) {
             >
               <Users className="w-3.5 h-3.5" />
               <span>Roster ({roster.length})</span>
+              {pendingCount > 0 && (
+                <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-bold">
+                  {pendingCount}
+                </span>
+              )}
             </button>
 
             {/* Tablet Kiosk Mode Toggle */}
@@ -670,6 +770,17 @@ export default function OpenHouseSignIn({ onOpenCrm }) {
                 Today's Sign-In Roster ({roster.length} visitors)
               </h3>
               <div className="flex items-center gap-3">
+                {pendingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => syncPendingEntries({ silent: false })}
+                    disabled={isSyncingRoster}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-[11px] font-bold uppercase tracking-wider transition-colors"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isSyncingRoster ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingRoster ? 'Syncing…' : `Sync Pending (${pendingCount})`}</span>
+                  </button>
+                )}
                 {roster.length > 0 && (
                   <button 
                     type="button"
@@ -688,6 +799,12 @@ export default function OpenHouseSignIn({ onOpenCrm }) {
                 </button>
               </div>
             </div>
+
+            {syncMessage && (
+              <div className="mb-3 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 text-xs font-medium text-amber-800 dark:text-amber-200">
+                {syncMessage}
+              </div>
+            )}
 
             {roster.length === 0 ? (
               <p className="text-xs text-neutral-500 py-4 text-center">No visitors signed in yet today. The roster will populate automatically as guests submit the form.</p>
@@ -710,7 +827,14 @@ export default function OpenHouseSignIn({ onOpenCrm }) {
                     {roster.map((r, i) => (
                       <tr key={r.id || i} className="hover:bg-neutral-50 dark:hover:bg-charcoal/50">
                         <td className="py-2.5 px-2.5 font-mono text-[11px] text-neutral-500 whitespace-nowrap">{r.time}</td>
-                        <td className="py-2.5 px-2.5 font-semibold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">{r.name}</td>
+                        <td className="py-2.5 px-2.5 font-semibold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">
+                          <span>{r.name}</span>
+                          {isPendingSync(r) && (
+                            <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 text-[9px] font-bold uppercase tracking-wider">
+                              Pending Sync
+                            </span>
+                          )}
+                        </td>
                         <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-400 whitespace-nowrap">{r.phone || '—'}</td>
                         <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-400 whitespace-nowrap">{r.email || '—'}</td>
                         <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-400 text-[11px]">{Array.isArray(r.needs) ? r.needs.join(', ') : (r.needs || '—')}</td>
