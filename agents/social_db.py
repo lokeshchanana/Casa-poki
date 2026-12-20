@@ -1385,7 +1385,7 @@ def update_social_post(post_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
         "caption", "hashtags", "title", "hook", "storyline", "status",
         "scheduled_for", "postiz_post_id", "postiz_integration_id",
         "gdrive_export_url", "revision_notes", "compliance_json",
-        "media_paths_json", "critic_score", "critic_json", "archetype",
+        "media_paths_json", "asset_ids_json", "critic_score", "critic_json", "archetype",
         "rss_item_ids_json", "fact_check_json", "visual_style",
         "editorial_rationale", "post_category", "visual_mode",
     }

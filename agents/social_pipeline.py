@@ -191,10 +191,10 @@ CHANNEL BEST PRACTICES:
   * Must ALWAYS be visually appealing (NEVER text-only).
   * Best for impactful WA buyer/seller takeaways, county comparisons, NWMLS snapshots, Light Rail/housing changes, and visual explainers worth saving or sharing.
   * Prefer single striking 4:5 editorial visuals (`instagram_post`) OR compact 3–5 slide stories (`instagram_carousel`) — NEVER bloated 8-slide PPT decks or flashcards!
-  * Available visual modes: `bespoke_html` (custom editorial typography/SVG), `animated_avatar` (one of 12 expressive Loki 2D vector poses), `real_photo` (authentic Loki & Poki photo), `ai_generated` (original AI editorial scene/illustration).
+  * Available visual modes: `bespoke_html` (custom editorial typography/SVG), `animated_avatar` (one of 12 expressive Loki 2D vector poses), `real_photo` (authentic Loki & Poki photo), `ai_generated` (brand-new AI visual from scratch OR AI-modified edit of a shared Loki/Poki photo or avatar).
   * Available visual styles: {', '.join(style_ids)}. DO NOT pick any of these recently used styles: {', '.join(avoid_styles) or 'none'}.
   * Available avatar moods: laughing, thinking, surprised, tablet, pnw_jacket, thumbs_up, clipboard, coffee, keys, pointing.
-  * When `visual_mode` is `ai_generated`, write `ai_image_prompt` using concrete camera/lens + lighting + PNW setting specs (e.g. "24mm architectural lens, overcast PNW daylight, warm interior tungsten glow, cedar-and-slate home exterior, subtle film grain") — NEVER vague buzzwords like "cinematic", "realistic", or "8k".
+  * When `visual_mode` is `ai_generated`, write `ai_image_prompt` using concrete camera/lens + lighting + exact subject/setting specs matching the post topic (e.g. food dish, transit, neighborhood, weather, home interior/exterior) — NEVER vague buzzwords like "cinematic", "realistic", or "8k". Set `ai_use_ref` to `"none"` for a brand-new image from scratch, or `"loki_photo"` / `"poki_photo"` / `"loki_and_poki_photo"` / `"avatar"` to modify/re-scene an existing shared image.
 
 CRITICAL RELIABILITY RULES:
 - SKIP any article that is off-topic, clickbait, too thin/paywalled to make a solid factual point, or uninteresting to WA buyers/sellers/homeowners.
@@ -222,6 +222,7 @@ Respond ONLY with valid JSON matching this schema:
           "avatar_mood": "tablet",
           "photo_subject": "",
           "ai_image_prompt": "",
+          "ai_use_ref": "none" | "loki_photo" | "poki_photo" | "loki_and_poki_photo" | "avatar",
           "target_date": "",
           "angle": "Sharp, strictly source-grounded angle for WA buyers/sellers.",
           "source_citation": "Source Name (Date/Month)"
@@ -551,6 +552,7 @@ async def _render_non_monotonous_media(
     vis: Dict[str, Any],
     source_note: str,
     ai_image_prompt: str = "",
+    ref_image_path: Optional[str] = None,
     use_agy: bool = True,
 ) -> tuple[List[str], str, List[str]]:
     """
@@ -566,11 +568,12 @@ async def _render_non_monotonous_media(
     extra_asset_ids: List[str] = list(vis.get("asset_ids") or [])
     effective_mode = visual_mode
 
-    # Optional runtime AI illustration generation when Editorial Council selects `ai_generated`
+    # Runtime AI image generation: brand-new scratch visual OR reference-based edit of shared photo/avatar
     if visual_mode == "ai_generated" and use_agy and ai_image_prompt:
         gen_path = await social_html_studio.generate_bespoke_social_image(
             image_prompt=ai_image_prompt,
             aspect_hint="16:9 horizontal editorial" if is_short_form else "4:5 vertical editorial",
+            ref_image_path=ref_image_path,
         )
         if gen_path and os.path.exists(gen_path):
             primary_asset = gen_path
@@ -578,7 +581,7 @@ async def _render_non_monotonous_media(
                 asset_type="generated",
                 title=f"AI Art — {draft.get('headline', 'Visual')[:40]}",
                 file_path=gen_path,
-                pose_or_tags="ai_art,bespoke",
+                pose_or_tags="ai_art,ref_edit" if ref_image_path else "ai_art,bespoke",
                 source="ai_studio",
                 subject_tag="generated",
                 approval_status="APPROVED",
@@ -672,6 +675,7 @@ async def draft_verify_and_render_post(
     avatar_mood: str = "",
     photo_subject: str = "",
     ai_image_prompt: str = "",
+    ai_use_ref: str = "none",
     editorial_rationale: str = "",
     scheduled_for: Optional[str] = None,
     target_date: str = "",
@@ -780,8 +784,9 @@ async def draft_verify_and_render_post(
             "fact_check": fact_check,
         }
 
-    # Nadia Kapoor picks matching photo or fairly-rotated avatar pose
+    # Nadia Kapoor picks matching photo, fairly-rotated avatar pose, or AI reference anchor
     text_only = (visual_mode == "text_only" and platform in ("twitter", "threads"))
+    ref_image_path: Optional[str] = None
     if text_only:
         vis = {"primary": None, "asset_ids": []}
     elif visual_mode == "real_photo":
@@ -794,6 +799,9 @@ async def draft_verify_and_render_post(
             visual_mode="animated_avatar",
             mood_preference=avatar_mood,
         )
+    elif visual_mode == "ai_generated" and ai_use_ref and ai_use_ref != "none":
+        vis = _resolve_reference_asset(ai_use_ref, mood_preference=avatar_mood)
+        ref_image_path = vis.get("primary")
     else:
         vis = {"primary": None, "asset_ids": []}
 
@@ -806,6 +814,7 @@ async def draft_verify_and_render_post(
         vis=vis,
         source_note=source_note,
         ai_image_prompt=ai_image_prompt,
+        ref_image_path=ref_image_path,
         use_agy=use_agy,
     )
 
@@ -1029,6 +1038,7 @@ async def _run_rss_editorial_cycle_locked(
                 avatar_mood=str(assign.get("avatar_mood") or ""),
                 photo_subject=str(assign.get("photo_subject") or ""),
                 ai_image_prompt=str(assign.get("ai_image_prompt") or ""),
+                ai_use_ref=str(assign.get("ai_use_ref") or "none"),
                 editorial_rationale=rationale,
                 scheduled_for=sched_override,
                 target_date=target_date_str,
@@ -1305,6 +1315,211 @@ async def run_autonomous_social_pipeline(
 # In-Place Revision & Content Idea Evaluator
 # ---------------------------------------------------------------------------
 
+def _resolve_reference_asset(
+    ai_use_ref: str,
+    existing_post: Optional[Dict[str, Any]] = None,
+    mood_preference: str = "",
+) -> Dict[str, Any]:
+    """
+    Resolves a reference image (shared photo, avatar, or the post's current asset)
+    for reference-based AI image generation/editing.
+    """
+    ref = (ai_use_ref or "none").strip().lower()
+    if ref in ("none", "scratch", ""):
+        return {"primary": None, "asset_ids": []}
+
+    if ref == "edit_current_media" and existing_post:
+        for aid in existing_post.get("asset_ids") or []:
+            asset = social_db.get_media_asset(aid)
+            if asset:
+                p = asset.get("graded_path") or asset.get("file_path") or ""
+                if p and os.path.exists(p):
+                    return {"primary": p, "asset_ids": [aid]}
+
+    if ref in ("avatar", "edit_avatar"):
+        return social_tools.pick_visual_asset_v2(
+            visual_mode="animated_avatar",
+            mood_preference=mood_preference or None,
+        )
+
+    subject_map = {
+        "loki_photo": "loki",
+        "edit_loki_photo": "loki",
+        "poki_photo": "poki",
+        "edit_poki_photo": "poki",
+        "loki_and_poki_photo": "loki_and_poki",
+        "edit_loki_and_poki": "loki_and_poki",
+    }
+    subj = subject_map.get(ref)
+    if subj:
+        return social_tools.pick_visual_asset_v2(
+            visual_mode="real_photo",
+            subject_preference=subj,
+        )
+
+    return {"primary": None, "asset_ids": []}
+
+
+def _fallback_revision_intent(existing: Dict[str, Any], revision_notes: str) -> Dict[str, Any]:
+    """Negation-aware deterministic fallback when LLM intent parsing is disabled or fails."""
+    low = (revision_notes or "").lower()
+    platform = existing.get("platform") or "instagram_post"
+    curr_mode = existing.get("visual_mode") or ("text_only" if platform in ("twitter", "threads") else "bespoke_html")
+
+    exclude_owner_or_poki = bool(re.search(
+        r"\b(remove|replace|without|no|not relevant|drop|swap out)\b.{0,40}\b(my photo|my picture|poki|me|loki|avatar)\b"
+        r"|\b(poki|my photo|my picture|my face|loki)\b.{0,30}\b(not relevant|irrelevant|doesn'?t fit|don'?t use|remove|replace)\b",
+        low,
+    ))
+    wants_new_subject_img = bool(re.search(
+        r"\b(find|generate|create|make|use|show|add|swap|replace)\b.{0,35}\b(picture|photo|image|dish|food|illustration|art|scene|pic)\b",
+        low,
+    ))
+    keep_layout = bool(re.search(r"\b(this post|this pose|same layout|same style|keep the layout|keep style|just change the (photo|pic|image))\b", low))
+
+    if platform in ("twitter", "threads") and "text only" in low:
+        return {
+            "visual_mode": "text_only",
+            "ai_image_source": "scratch",
+            "image_prompt": "",
+            "subject_preference": "none",
+            "exclude_owner_or_poki": True,
+            "keep_layout": keep_layout,
+        }
+
+    if exclude_owner_or_poki:
+        return {
+            "visual_mode": "ai_generated",
+            "ai_image_source": "scratch",
+            "image_prompt": f"35mm editorial photograph matching '{existing.get('title', '')}': {revision_notes}. Natural lighting, authentic textures, no text, no watermarks.",
+            "subject_preference": "none",
+            "exclude_owner_or_poki": True,
+            "keep_layout": keep_layout,
+        }
+
+    # Reference-based AI edit of Poki, Loki, or avatar
+    if wants_new_subject_img and "poki" in low and ("me" in low or "loki" in low):
+        return {
+            "visual_mode": "ai_generated",
+            "ai_image_source": "edit_loki_and_poki",
+            "image_prompt": f"35mm editorial photograph editing the reference subjects for '{existing.get('title', '')}': {revision_notes}. Natural lighting, no text, no watermarks.",
+            "subject_preference": "loki_and_poki",
+            "exclude_owner_or_poki": False,
+            "keep_layout": keep_layout,
+        }
+    if wants_new_subject_img and "poki" in low:
+        return {
+            "visual_mode": "ai_generated",
+            "ai_image_source": "edit_poki_photo",
+            "image_prompt": f"35mm editorial photograph editing the reference dog (Poki) for '{existing.get('title', '')}': {revision_notes}. Natural lighting, no text, no watermarks.",
+            "subject_preference": "poki",
+            "exclude_owner_or_poki": False,
+            "keep_layout": keep_layout,
+        }
+    if wants_new_subject_img and "avatar" in low:
+        return {
+            "visual_mode": "ai_generated",
+            "ai_image_source": "edit_avatar",
+            "image_prompt": f"Clean 2D flat-vector editorial illustration modifying the reference Loki avatar: {revision_notes}. No text, no watermarks.",
+            "subject_preference": "avatar",
+            "exclude_owner_or_poki": False,
+            "keep_layout": keep_layout,
+        }
+    if wants_new_subject_img and any(w in low for w in ("generate", "create", "illustration", "art", "food", "dish")):
+        return {
+            "visual_mode": "ai_generated",
+            "ai_image_source": "scratch",
+            "image_prompt": f"35mm editorial photograph matching '{existing.get('title', '')}': {revision_notes}. Natural lighting, authentic textures, no text, no watermarks.",
+            "subject_preference": "none",
+            "exclude_owner_or_poki": False,
+            "keep_layout": keep_layout,
+        }
+
+    return {
+        "visual_mode": curr_mode,
+        "ai_image_source": "scratch",
+        "image_prompt": "",
+        "subject_preference": "none",
+        "exclude_owner_or_poki": False,
+        "keep_layout": keep_layout,
+    }
+
+
+async def _parse_revision_intent(
+    existing: Dict[str, Any],
+    revision_notes: str,
+    use_agy: bool = True,
+) -> Dict[str, Any]:
+    """
+    Uses a lightweight LLM call (with negation-aware deterministic fallback)
+    to interpret the owner's revision request accurately — including negations,
+    scratch AI images vs editing Lokesh/Poki/avatar photos, and layout preservation.
+    """
+    fallback = _fallback_revision_intent(existing, revision_notes)
+    if not use_agy:
+        return fallback
+
+    prompt = f"""You are parsing an owner's revision request for a social media post.
+Return ONLY valid JSON deciding the exact visual strategy.
+
+POST CONTEXT:
+- Platform: {existing.get('platform')}
+- Title: {existing.get('title')}
+- Current visual_mode: {existing.get('visual_mode')}
+- Current visual_style: {existing.get('visual_style')}
+- Caption excerpt: {(existing.get('caption') or '')[:450]}
+
+OWNER REVISION REQUEST:
+"{revision_notes}"
+
+RULES:
+- Pay VERY close attention to negations! If the owner says "remove my photo", "Poki or my picture is not relevant", "without me", or asks for a food dish / object / scene instead of Lokesh or Poki, set:
+  * "exclude_owner_or_poki": true
+  * "visual_mode": "ai_generated"
+  * "ai_image_source": "scratch"
+  * "subject_preference": "none"
+- If the owner wants to modify/re-scene/dress up an existing Lokesh photo, Poki photo, or avatar (e.g. "put Poki in a raincoat at Pike Place", "edit my avatar holding coffee"), set:
+  * "visual_mode": "ai_generated"
+  * "ai_image_source": "edit_loki_photo" | "edit_poki_photo" | "edit_loki_and_poki" | "edit_avatar" | "edit_current_media"
+- If the owner explicitly asks for a real unedited photo of Lokesh/Poki, set "visual_mode": "real_photo".
+- If the owner says "use it in this post/pose", "keep the layout", or only asks to swap the image, set "keep_layout": true.
+- Write "image_prompt" with concrete subject, camera/lens, and natural lighting (e.g. "50mm food photography, vibrant plates of carne asada tacos, Vietnamese BBQ skewers, and craft noodle bowl on a warm wood table, natural daylight, shallow depth of field"). Do NOT default to houses unless the post is about houses.
+
+Respond ONLY with JSON:
+{{
+  "visual_mode": "ai_generated" | "real_photo" | "animated_avatar" | "bespoke_html" | "text_only",
+  "ai_image_source": "scratch" | "edit_loki_photo" | "edit_poki_photo" | "edit_loki_and_poki" | "edit_avatar" | "edit_current_media",
+  "image_prompt": "",
+  "subject_preference": "loki" | "poki" | "loki_and_poki" | "avatar" | "none",
+  "exclude_owner_or_poki": true | false,
+  "keep_layout": true | false
+}}"""
+    parsed = await _call_agy_json(prompt, model_tier="balanced", timeout_sec=45)
+    if not isinstance(parsed, dict):
+        return fallback
+
+    valid_modes = {"ai_generated", "real_photo", "animated_avatar", "bespoke_html", "text_only"}
+    valid_sources = {"scratch", "edit_loki_photo", "edit_poki_photo", "edit_loki_and_poki", "edit_avatar", "edit_current_media"}
+    vmode = str(parsed.get("visual_mode") or fallback["visual_mode"]).strip().lower()
+    if vmode not in valid_modes:
+        vmode = fallback["visual_mode"]
+    src = str(parsed.get("ai_image_source") or fallback["ai_image_source"]).strip().lower()
+    if src not in valid_sources:
+        src = "scratch"
+    exclude = bool(parsed.get("exclude_owner_or_poki", fallback["exclude_owner_or_poki"]))
+    if exclude and vmode == "real_photo":
+        vmode = "ai_generated"
+        src = "scratch"
+    return {
+        "visual_mode": vmode,
+        "ai_image_source": "scratch" if exclude else src,
+        "image_prompt": str(parsed.get("image_prompt") or fallback["image_prompt"]).strip(),
+        "subject_preference": "none" if exclude else str(parsed.get("subject_preference") or "none").strip().lower(),
+        "exclude_owner_or_poki": exclude,
+        "keep_layout": bool(parsed.get("keep_layout", fallback["keep_layout"])),
+    }
+
+
 async def revise_social_post(
     post_id: str,
     revision_notes: str,
@@ -1312,34 +1527,34 @@ async def revise_social_post(
 ) -> Dict[str, Any]:
     """
     In-place regeneration when Lokesh requests a revision:
-    Preserves bound vetted RSS items so Audrey's Fact-Check Gate still enforces 100% factual accuracy!
+    - Parses revision intent with negation awareness (scratch AI images vs reference edits of Loki/Poki/avatar).
+    - Preserves bound vetted RSS items so Audrey's Fact-Check Gate still enforces 100% factual accuracy!
+    - Preserves existing layout when owner asks to keep the current style/post frame.
     """
     existing = social_db.get_social_post(post_id)
     if not existing:
         return {"ok": False, "error": "Post not found"}
 
     platform = existing["platform"]
-    visual_mode = existing.get("visual_mode") or ("text_only" if platform in ("twitter", "threads") else "bespoke_html")
     post_category = existing.get("post_category") or "market_update"
     rss_items = social_db.get_rss_items_by_ids(existing.get("rss_item_ids") or [])
     sources = existing.get("sources") or [it["url"] for it in rss_items if it.get("url")]
     source_note = _format_source_citation(rss_items)
     lessons = social_db.list_feedback_memory(limit=8)
 
-    # Pick a FRESH visual style when revising so visuals actually transform!
-    recent_styles = [existing.get("visual_style") or ""] + social_db.get_recent_visual_styles(limit=4)
-    style = social_html_studio.pick_fresh_visual_style(recent_styles=recent_styles, post_category=post_category)
+    intent = await _parse_revision_intent(existing, revision_notes, use_agy=use_agy)
+    visual_mode = intent["visual_mode"]
+    ai_image_source = intent["ai_image_source"]
+    ai_image_prompt = intent["image_prompt"]
+    exclude_owner_or_poki = intent["exclude_owner_or_poki"]
+    keep_layout = intent["keep_layout"]
 
-    # Detect if user asked for an image/avatar/photo/text change
-    low_rev = revision_notes.lower()
-    if any(w in low_rev for w in ("generate a picture", "generate an image", "new image", "illustration", "art")):
-        visual_mode = "ai_generated"
-    elif any(w in low_rev for w in ("avatar", "new version of my avatar")):
-        visual_mode = "animated_avatar"
-    elif any(w in low_rev for w in ("poki", "photo", "picture of me")):
-        visual_mode = "real_photo"
-    elif platform == "twitter" and "text only" in low_rev:
-        visual_mode = "text_only"
+    existing_style_id = (existing.get("visual_style") or "").strip()
+    if keep_layout and existing_style_id in social_html_studio.STYLE_BY_ID:
+        style = social_html_studio.STYLE_BY_ID[existing_style_id]
+    else:
+        recent_styles = [existing_style_id] + social_db.get_recent_visual_styles(limit=4)
+        style = social_html_studio.pick_fresh_visual_style(recent_styles=recent_styles, post_category=post_category)
 
     draft: Optional[Dict[str, Any]] = None
     critic_report: Dict[str, Any] = {}
@@ -1393,23 +1608,41 @@ async def revise_social_post(
     if not draft:
         return {"ok": False, "error": "Revision AI timed out or returned invalid JSON. Original post was kept in REVISION_REQUESTED."}
 
-    vis = {"primary": None, "asset_ids": []}
-    if visual_mode != "text_only":
-        vis = social_tools.pick_visual_asset_v2(
-            visual_mode="real_photo" if visual_mode == "real_photo" else "animated_avatar",
-            subject_preference="loki_and_poki" if "poki" in low_rev else None,
-        )
+    vis: Dict[str, Any] = {"primary": None, "asset_ids": []}
+    ref_image_path: Optional[str] = None
+    if visual_mode == "ai_generated":
+        if not exclude_owner_or_poki and ai_image_source != "scratch":
+            vis = _resolve_reference_asset(ai_image_source, existing_post=existing)
+            ref_image_path = vis.get("primary")
+        if not ai_image_prompt:
+            ai_image_prompt = (
+                f"35mm editorial photograph matching '{draft.get('headline', existing.get('title', ''))}': "
+                f"{revision_notes}. Natural lighting, authentic textures, zero text, zero watermarks."
+            )
+    elif visual_mode == "real_photo" and not exclude_owner_or_poki:
+        subj = intent["subject_preference"] if intent["subject_preference"] in ("loki", "poki", "loki_and_poki") else None
+        vis = social_tools.pick_visual_asset_v2(visual_mode="real_photo", subject_preference=subj)
+    elif visual_mode == "animated_avatar" and not exclude_owner_or_poki:
+        vis = social_tools.pick_visual_asset_v2(visual_mode="animated_avatar")
 
-    media_paths, eff_mode, _ = await _render_non_monotonous_media(
+    media_paths, eff_mode, used_asset_ids = await _render_non_monotonous_media(
         draft=draft,
         platform=platform,
         visual_mode=visual_mode,
         style=style,
         vis=vis,
         source_note=source_note,
-        ai_image_prompt=f"24mm architectural editorial photograph of a Pacific Northwest home and neighborhood reflecting: {draft.get('headline', '')}; overcast diffused daylight, warm interior window glow, natural slate and cedar tones, subtle 35mm film grain — {revision_notes}" if visual_mode == "ai_generated" else "",
+        ai_image_prompt=ai_image_prompt if visual_mode == "ai_generated" else "",
+        ref_image_path=ref_image_path,
         use_agy=use_agy,
     )
+
+    if visual_mode == "ai_generated" and eff_mode != "ai_generated" and use_agy:
+        return {
+            "ok": False,
+            "error": "AI image generation did not produce a usable image. Original post was kept in REVISION_REQUESTED.",
+            "intent": intent,
+        }
 
     updated = social_db.update_social_post(
         post_id,
@@ -1424,12 +1657,19 @@ async def revise_social_post(
         caption=draft.get("caption", ""),
         hashtags=draft.get("hashtags", ""),
         media_paths_json=json.dumps(media_paths),
+        asset_ids_json=json.dumps(used_asset_ids),
         compliance_json=json.dumps(critic_report.get("lint") or {}),
         critic_score=critic_report.get("overall_score", 8.5),
         critic_json=json.dumps(critic_report),
         fact_check_json=json.dumps(fact_check),
     )
-    return {"ok": True, "post": updated, "critic": critic_report, "fact_check": fact_check}
+    return {
+        "ok": True,
+        "post": updated,
+        "critic": critic_report,
+        "fact_check": fact_check,
+        "intent": intent,
+    }
 
 
 async def _fetch_url_preview(url: str) -> str:

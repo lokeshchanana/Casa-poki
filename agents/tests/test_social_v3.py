@@ -229,6 +229,91 @@ class TestSocialMediaV3Overhaul(unittest.TestCase):
             res3 = asyncio.run(social_pipeline.run_ig_cadence_reminder_check(target_min_per_week=2, use_agy=False))
             self.assertEqual(res3["action"], "SKIP_ON_TARGET")
 
+    def test_revision_intent_negation_and_ref_edit(self):
+        post = {
+            "platform": "instagram_post",
+            "title": "South Sound Eats Head North to Seattle",
+            "visual_mode": "real_photo",
+            "visual_style": "polaroid_pnw_scrapbook",
+            "caption": "South Sound food favorites are expanding into Seattle.",
+        }
+        # Negation: "Poki or my picture is not relevant" + food dish -> scratch AI image, NO Poki/Loki, keep layout
+        intent_neg = social_pipeline._fallback_revision_intent(
+            post,
+            "find a picture of related food dish and use it in this pose, Poki or my picture is not relevant to the post",
+        )
+        self.assertEqual(intent_neg["visual_mode"], "ai_generated")
+        self.assertEqual(intent_neg["ai_image_source"], "scratch")
+        self.assertTrue(intent_neg["exclude_owner_or_poki"])
+        self.assertTrue(intent_neg["keep_layout"])
+        self.assertEqual(intent_neg["subject_preference"], "none")
+        self.assertNotIn("Pacific Northwest home", intent_neg["image_prompt"])
+
+        # Reference edit: "create an image of Poki in a yellow raincoat" -> edit_poki_photo
+        intent_poki = social_pipeline._fallback_revision_intent(
+            post,
+            "create an image of Poki in a yellow raincoat at Pike Place Market",
+        )
+        self.assertEqual(intent_poki["visual_mode"], "ai_generated")
+        self.assertEqual(intent_poki["ai_image_source"], "edit_poki_photo")
+        self.assertFalse(intent_poki["exclude_owner_or_poki"])
+
+        # Avatar edit: "generate an illustration modifying my avatar holding espresso" -> edit_avatar
+        intent_av = social_pipeline._fallback_revision_intent(
+            post,
+            "generate an illustration modifying my avatar holding espresso",
+        )
+        self.assertEqual(intent_av["visual_mode"], "ai_generated")
+        self.assertEqual(intent_av["ai_image_source"], "edit_avatar")
+        self.assertFalse(intent_av["exclude_owner_or_poki"])
+
+        # End-to-end revise_social_post keeps layout & never passes a Loki/Poki ref image on exclusion
+        saved = social_db.create_social_post(
+            platform="instagram_post",
+            title="South Sound Eats Head North to Seattle",
+            caption="South Sound food favorites are expanding into Seattle.",
+            visual_mode="real_photo",
+            status="PENDING_APPROVAL",
+        )
+        social_db.update_social_post(saved["id"], visual_style="polaroid_pnw_scrapbook")
+        fake_draft = {
+            "headline": "South Sound Eats Head North to Seattle",
+            "hook": "South Sound food favorites move north.",
+            "storyline": "Auburn and Tacoma spots expand into Seattle.",
+            "caption": "South Sound food favorites are expanding into Seattle.\n\nLokesh Chanana (Loki) | Real Broker LLC",
+            "hashtags": "#SeattleFood",
+            "bullets": ["Sonora Carne Asada House"],
+        }
+        render_mock = AsyncMock(return_value=(["/tmp/fake.png"], "ai_generated", ["ast_gen_1"]))
+        with (
+            patch.object(social_pipeline, "_call_agy_json", new=AsyncMock(side_effect=[
+                {
+                    "visual_mode": "ai_generated",
+                    "ai_image_source": "scratch",
+                    "image_prompt": "50mm food photography of carne asada tacos and Vietnamese BBQ skewers",
+                    "subject_preference": "none",
+                    "exclude_owner_or_poki": True,
+                    "keep_layout": True,
+                },
+                fake_draft,
+            ])),
+            patch.object(social_critic, "verify_claims_against_rss_with_llm", new=AsyncMock(return_value={"verified": True, "notes": ""})),
+            patch.object(social_critic, "score_social_draft", return_value={"passed": True, "overall_score": 9.2, "lint": {}, "feedback": []}),
+            patch.object(social_pipeline, "_render_non_monotonous_media", new=render_mock),
+        ):
+            res = asyncio.run(social_pipeline.revise_social_post(
+                saved["id"],
+                "find a picture of related food dish and use it in this pose, Poki or my picture is not relevant to the post",
+                use_agy=True,
+            ))
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["post"]["visual_mode"], "ai_generated")
+        self.assertEqual(res["post"]["visual_style"], "polaroid_pnw_scrapbook")
+        self.assertEqual(res["post"]["asset_ids"], ["ast_gen_1"])
+        call_kwargs = render_mock.call_args.kwargs
+        self.assertIsNone(call_kwargs["ref_image_path"])
+        self.assertIn("carne asada", call_kwargs["ai_image_prompt"])
+
 
 if __name__ == "__main__":
     unittest.main()

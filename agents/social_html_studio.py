@@ -440,32 +440,42 @@ async def generate_bespoke_social_image(
     image_prompt: str,
     aspect_hint: str = "4:5 vertical editorial",
     ref_image_path: Optional[str] = None,
-    timeout_sec: int = 95,
+    timeout_sec: int = 120,
 ) -> Optional[str]:
     """
-    Asks `agy` to generate a bespoke, text-free original illustration/editorial scene
-    via its built-in `image-generator` subagent and copies it into `/tank/social/generated/`.
+    Asks `agy` to generate a bespoke, text-free original image via its built-in
+    `image-generator` subagent and copies it into `/tank/social/generated/`.
+
+    Supports both:
+      - Brand-new images from scratch (`ref_image_path=None`)
+      - Reference-based edits/modifications of an existing photo or avatar (`ref_image_path` set)
     """
     if not image_prompt or not os.path.exists(AGY_PATH):
         return None
     os.makedirs(GENERATED_DIR, exist_ok=True)
     slug = f"ai_art_{uuid.uuid4().hex[:10]}"
 
-    ref_clause = (
-        f"\nReference Sheet Anchor (match subject appearance, proportions, and palette strictly): {ref_image_path}"
-        if ref_image_path and os.path.exists(ref_image_path)
-        else ""
-    )
+    has_ref = bool(ref_image_path and os.path.exists(ref_image_path))
+    if has_ref:
+        task_line = (
+            f"Use your `image-generator` subagent to edit/re-imagine the provided reference image into a single crisp, tasteful "
+            f"{aspect_hint} editorial visual with ZERO embedded text, ZERO watermarks, and ZERO distorted faces.\n"
+            f"Reference Image (preserve subject likeness, identity, proportions, and natural details closely; modify setting/outfit/pose/mood as requested in the Visual Brief): {ref_image_path}"
+        )
+    else:
+        task_line = (
+            f"Use your `image-generator` subagent to generate a brand-new, crisp, tasteful {aspect_hint} editorial visual "
+            f"from scratch with ZERO embedded text, ZERO watermarks, and ZERO distorted faces."
+        )
 
     prompt = (
-        f"Use your `image-generator` subagent to generate a single crisp, tasteful {aspect_hint} editorial visual "
-        f"with ZERO embedded text, ZERO watermarks, and ZERO distorted faces.\n"
-        f"Prompting Rules: Avoid vague buzzwords ('cinematic', 'realistic', '8k'); use explicit lens/framing "
-        f"(e.g. 24mm architectural or 35mm editorial), natural PNW lighting, and grounded editorial color grading."
-        f"{ref_clause}\n"
+        f"{task_line}\n"
+        f"Prompting Rules: Match the exact subject requested in the Visual Brief (do NOT default to houses or real estate unless requested). "
+        f"Avoid vague buzzwords ('cinematic', 'realistic', '8k'); use explicit lens/framing "
+        f"(e.g. 35mm editorial or 50mm food photography), natural lighting, and grounded color grading.\n"
         f"Visual Brief: {image_prompt}\n"
         f"Reply ONLY with a JSON object containing the exact absolute file path returned by image-generator: "
-        f'{{"image_path": "/absolute/path/to/generated.jpg"}}'
+        f'{{"image_path": "/absolute/path/to/generated.png"}}'
     )
     cmd = [
         AGY_PATH,
@@ -482,21 +492,44 @@ async def generate_bespoke_social_image(
             stderr=asyncio.subprocess.PIPE,
             cwd=AGY_SANDBOX_CWD,
         )
-        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
         raw = stdout.decode("utf-8", errors="ignore").strip()
+        err = stderr.decode("utf-8", errors="ignore").strip()
+        if proc.returncode != 0:
+            logger.warning(f"AI image generation failed (rc={proc.returncode}): {err[:400] or raw[:400]}")
         if not raw:
             return None
-        outer = json.loads(raw)
-        resp_text = outer.get("response") or raw
+        try:
+            outer = json.loads(raw)
+            resp_text = outer.get("response") or raw
+        except Exception:
+            resp_text = raw
+
+        src_path = ""
         m = re.search(r"```json\s*(\{[\s\S]*?\})\s*```", resp_text)
-        blob = m.group(1) if m else resp_text[resp_text.find("{") : resp_text.rfind("}") + 1]
-        data = json.loads(blob)
-        src_path = (data.get("image_path") or "").strip()
+        blob = m.group(1) if m else (
+            resp_text[resp_text.find("{") : resp_text.rfind("}") + 1]
+            if "{" in resp_text and "}" in resp_text
+            else ""
+        )
+        if blob:
+            try:
+                data = json.loads(blob)
+                src_path = (data.get("image_path") or "").strip()
+            except Exception:
+                pass
+        if not src_path:
+            path_m = re.search(r"(/[^\s\"'`<>]+\.(?:png|jpe?g|webp))", resp_text, re.I)
+            if path_m:
+                src_path = path_m.group(1).strip()
+
         if src_path and os.path.exists(src_path):
-            ext = os.path.splitext(src_path)[1].lower() or ".jpg"
+            ext = os.path.splitext(src_path)[1].lower() or ".png"
             dest = os.path.join(GENERATED_DIR, f"{slug}{ext}")
             shutil.copy2(src_path, dest)
+            logger.info(f"AI image generated ({'ref-edit' if has_ref else 'scratch'}): {dest}")
             return dest
+        logger.warning(f"AI image generation returned no readable file path: {resp_text[:300]}")
     except Exception as e:
         logger.warning(f"Runtime AI image generation skipped: {e}")
     return None
