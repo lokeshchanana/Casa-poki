@@ -266,6 +266,29 @@ async def handle_infra_alert(alert_payload: Dict[str, Any]) -> Dict[str, Any]:
             break
 
     if not target_container:
+        # Suppress sleep-cycle noise from non-critical LAN peripherals like printers
+        low_mon = monitor_name.lower()
+        if any(tok in low_mon for tok in ("printer",)):
+            steps.append({
+                "step": "Noise Suppression",
+                "agent": "Ian Torres",
+                "action": f"Suppressed sleep-cycle alert for LAN peripheral '{monitor_name}' (no task opened).",
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "status": "ok",
+            })
+            log_request_flow(
+                flow_id=flow_id,
+                source=source,
+                title=title,
+                status="ignored",
+                agents_involved=["Ian Torres"],
+                steps=steps,
+                payload_preview=alert_payload,
+                result_summary=f"Suppressed non-critical peripheral alert: {monitor_name}",
+                duration_ms=int((time.time() - start_ts) * 1000),
+            )
+            return {"ok": True, "action": "ignored_peripheral", "monitor": monitor_name}
+
         steps.append({
             "step": "Container Identification",
             "agent": "Ian Torres",
@@ -296,7 +319,7 @@ async def handle_infra_alert(alert_payload: Dict[str, Any]) -> Dict[str, Any]:
                 agent_name="Ian Torres",
                 status="needs_input",
                 auto_resolvable=True,
-                action_url=monitor_url or "https://checkin.lokeshchanana.com/?tab=office",
+                action_url=monitor_url or "https://checkin.lokeshchanana.com/?tab=agentview",
                 metadata={"monitor_name": monitor_name, "error": error_msg},
             )
         except Exception:

@@ -229,13 +229,21 @@ export default function AgentView({ onCountsChange, onOpenSocial }) {
     }
     for (const t of sortedTasks) {
       if (!matchQ(t.title, t.description, t.category, t.source, t.agent_name, t.status)) continue;
+      const badgeText =
+        t.status === 'resolved'
+          ? 'RESOLVED'
+          : t.status === 'dismissed'
+          ? 'DISMISSED'
+          : t.status === 'needs_input'
+          ? 'NEEDS INPUT'
+          : (t.priority || 'normal').toUpperCase();
       needs.push({
         key: `task:${t.id}`,
         group: 'needs_you',
         kind: 'task',
         title: t.title,
         subtitle: `${t.category || 'work'}${t.agent_name ? ` • ${t.agent_name}` : ''}`,
-        badge: t.status === 'needs_input' ? 'NEEDS INPUT' : (t.priority || 'normal').toUpperCase(),
+        badge: badgeText,
         timestamp: t.updated_at || t.created_at,
         data: t,
       });
