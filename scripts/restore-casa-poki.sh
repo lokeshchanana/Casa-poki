@@ -227,7 +227,7 @@ COMPOSE_DIRS=(
   "postiz"
 )
 
-mkdir -p /tank/social/avatars /tank/social/avatar_refs /tank/social/photos /tank/social/renders /tank/social/fonts /tank/social/analytics /tank/postiz/postgres /tank/postiz/redis /tank/postiz/config /tank/postiz/uploads
+mkdir -p /tank/social/avatars /tank/social/avatar_refs /tank/social/photos /tank/social/renders /tank/social/generated /tank/social/fonts /tank/social/analytics /tank/postiz/postgres /tank/postiz/redis /tank/postiz/config /tank/postiz/uploads
 chown -R "${TARGET_USER}:${TARGET_USER}" /tank/social || true
 
 for d in "${COMPOSE_DIRS[@]}"; do
