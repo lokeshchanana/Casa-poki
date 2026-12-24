@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lokeshchanana-site",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": [
+      "/api/contact",
+      "/open-house",
+      "/open-house/*",
+      "/reels/*",
+      "/instagram_reels.json",
+      "/rezen_track_record.json"
+    ]
+  },
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "lokeshchanana-media"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "LEAD_FALLBACK_KV",
+      "id": "4a45174859cc45e2a5984ef89d0d8c0a"
+    }
+  ],
+  "vars": {
+    "CONTACT_WEBHOOK_URL": "https://agents.lokeshchanana.com/webhook/website-contact",
+    "CANONICAL_ORIGIN": "https://lokeshchanana.com",
+    "MAX_DAILY_KV_WRITES": "200",
+    "MAX_CONTACT_BYTES": "16384"
+  }
+}

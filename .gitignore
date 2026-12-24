@@ -63,3 +63,6 @@ Thumbs.db
 .idea/
 .vscode/
 !.vscode/settings.json
+
+# Cloudflare R2 zero-spend ledger
+**/.cf_r2_ledger.db
