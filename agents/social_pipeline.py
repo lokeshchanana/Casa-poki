@@ -1381,8 +1381,12 @@ def get_upcoming_holiday(now_pt: Optional[datetime] = None, lead_days: int = 1) 
     if now_pt is None:
         now_pt = datetime.now(social_tools.PT_TZ)
     today = now_pt.date()
+    from datetime import date as _date
+    start_date = _date(2026, 12, 31)  # Automated holiday posts begin starting New Year's
     candidates = get_holiday_calendar(today.year) + get_holiday_calendar(today.year + 1)
     for h in candidates:
+        if h["date"] < start_date:
+            continue
         delta = (h["date"] - today).days
         if 0 <= delta <= lead_days:
             return {**h, "days_until": delta, "date_str": h["date"].isoformat()}
