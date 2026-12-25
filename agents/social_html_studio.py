@@ -360,9 +360,8 @@ async def render_clean_holiday_card_html(
   </div>
 </body>
 </html>"""
-    out_path = os.path.join(RENDERS_DIR, f"holiday_clean_{uuid.uuid4().hex[:8]}.png")
-    await _render_html_to_png(html, out_path, width=width, height=height)
-    return out_path
+    paths = await _render_html_pages([html], width=width, height=height, prefix="holiday_clean")
+    return paths[0] if paths else ""
 
 
 async def render_bespoke_creative_html(
