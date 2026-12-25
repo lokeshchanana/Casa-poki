@@ -287,6 +287,84 @@ def _sanitize_bespoke_fragment(fragment: str) -> str:
 # Engine 1: Bespoke Dynamic Per-Post Art Direction via agy -> Chromium Retina PNG
 # ------------------------------------------------------------------------------
 
+async def render_clean_holiday_card_html(
+    headline: str,
+    subheadline: str,
+    photo_path: Optional[str],
+    style: Dict[str, Any],
+    width: int = 1080,
+    height: int = 1350,
+    kicker: str = "SEASON'S GREETINGS",
+    platform: str = "instagram_post",
+) -> str:
+    """
+    Renders a clean, full-bleed minimal editorial holiday/greeting card.
+    ZERO bullet boxes, ZERO overlapping decorative SVGs, balanced full-bleed framing.
+    """
+    img_uri = _img_data_uri(photo_path)
+    is_twitter = platform == "twitter"
+    bg = style.get("bg", "#1B2A28")
+    accent = style.get("accent", "#F4C95D")
+    sig_html = (
+        '<div style="font-size:20px;letter-spacing:0.06em;color:rgba(255,255,255,0.82);font-weight:500;">@lokeshchanana_re</div>'
+        if is_twitter
+        else '<div style="font-size:21px;letter-spacing:0.04em;color:rgba(255,255,255,0.88);font-weight:500;">Lokesh Chanana (Loki) &bull; Real Broker LLC</div>'
+    )
+    img_block = (
+        f'<img src="{img_uri}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center center;" />'
+        if img_uri
+        else f'<div style="position:absolute;inset:0;background:radial-gradient(circle at 30% 25%, {accent}33, {bg} 70%);"></div>'
+    )
+    pad = "56px 64px" if is_twitter else "68px 72px"
+    h_size = "54px" if is_twitter else "68px"
+    sub_size = "26px" if is_twitter else "31px"
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{ width: {width}px; height: {height}px; overflow: hidden; background: {bg}; font-family: 'Plus Jakarta Sans', sans-serif; }}
+  .canvas {{ position: relative; width: {width}px; height: {height}px; overflow: hidden; }}
+  .scrim {{ position: absolute; inset: 0; background: linear-gradient(180deg, rgba(12,18,18,0.28) 0%, rgba(12,18,18,0.0) 32%, rgba(12,18,18,0.22) 55%, rgba(12,18,18,0.86) 100%); }}
+  .top {{ position: absolute; top: 0; left: 0; right: 0; padding: {pad}; display: flex; justify-content: space-between; align-items: center; z-index: 2; }}
+  .kicker {{ font-size: 18px; letter-spacing: 0.22em; text-transform: uppercase; color: {accent}; font-weight: 600; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }}
+  .handle {{ font-size: 19px; color: rgba(255,255,255,0.9); font-weight: 500; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }}
+  .bottom {{ position: absolute; bottom: 0; left: 0; right: 0; padding: {pad}; z-index: 2; display: flex; flex-direction: column; gap: 18px; }}
+  h1 {{ font-family: 'Playfair Display', Georgia, serif; font-size: {h_size}; line-height: 1.08; color: #FFFFFF; font-weight: 600; max-width: 920px; text-shadow: 0 4px 20px rgba(0,0,0,0.35); }}
+  .sub {{ font-size: {sub_size}; line-height: 1.38; color: rgba(255,255,255,0.92); font-weight: 400; max-width: 860px; }}
+  .rule {{ width: 64px; height: 2px; background: {accent}; margin: 4px 0; }}
+  .foot {{ display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.22); }}
+  .loc {{ font-size: 19px; color: rgba(255,255,255,0.78); font-style: italic; font-family: 'Playfair Display', Georgia, serif; }}
+</style>
+</head>
+<body>
+  <div class="canvas">
+    {img_block}
+    <div class="scrim"></div>
+    <div class="top">
+      <div class="handle">@lokeshchanana_re</div>
+      <div class="kicker">{kicker}</div>
+    </div>
+    <div class="bottom">
+      <div class="rule"></div>
+      <h1>{headline}</h1>
+      <div class="sub">{subheadline}</div>
+      <div class="foot">
+        {sig_html}
+        <div class="loc">Western Washington</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+    out_path = os.path.join(RENDERS_DIR, f"holiday_clean_{uuid.uuid4().hex[:8]}.png")
+    await _render_html_to_png(html, out_path, width=width, height=height)
+    return out_path
+
+
 async def render_bespoke_creative_html(
     headline: str,
     subheadline: str,
@@ -318,8 +396,9 @@ async def render_bespoke_creative_html(
         if visual_mode == "real_photo" or visual_mode == "ai_generated":
             visual_instructions = (
                 "An authentic photo/artwork is available via placeholder `{{VISUAL_URI}}`. "
-                "Feature it prominently (full-bleed with tasteful scrim, magazine frame, diagonal split, or Polaroid — vary the composition!). "
-                "NEVER squash or distort aspect ratio (always use object-fit:cover or background-size:cover), and ALWAYS use `object-position: center 20%` (or `background-position: center 20%`) so people's and Poki's heads/foreheads are NEVER cropped off!"
+                "Feature it prominently (full-bleed with tasteful scrim, clean magazine frame, or balanced split — vary the composition!). "
+                "NEVER squash or distort aspect ratio (always use object-fit:cover). Choose `object-position` to match the frame: use `center center` for horizontal/wide crops (so lower subjects like dogs/Poki aren't cut off!) and `center 30%` for vertical portraits — NEVER shove subjects to the bottom edge with huge dead headroom! "
+                "CRITICAL: NEVER place `position: absolute` decorative SVGs, stars, dots, rays, or arcs near text, handles, or photo borders where they can overlap!"
             )
         else:
             visual_instructions = (

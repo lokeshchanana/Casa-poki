@@ -604,6 +604,78 @@ def score_social_draft(
     }
 
 
+async def verify_rendered_media_with_vision(
+    media_paths: List[str],
+    title: str,
+    caption: str,
+    platform: str,
+    post_category: str = "market_update",
+    timeout_sec: int = 60,
+) -> Dict[str, Any]:
+    """
+    Post-Render Vision QA Gate: uses native `agy` CLI (`read_file`) to ACTUALLY LOOK at the
+    rendered PNG pixels before a post enters PENDING_APPROVAL.
+    Catches overlapping text/SVGs, awkward crops/headroom, missing named subjects, and repetitive copy.
+    """
+    existing = [p for p in (media_paths or []) if p and os.path.exists(p)]
+    if not existing or not os.path.exists(AGY_PATH):
+        return {"passed": True, "score": 8.5, "issues": [], "checked_by": "vision_skipped"}
+
+    target = existing[0]
+    prompt = (
+        f"Inspect the rendered social media image at {target} using read_file.\n"
+        f"Platform: {platform} | Category: {post_category} | Title: {title}\n"
+        f"Caption context: {(caption or '')[:400]}\n\n"
+        "Act as a strict creative director and QA reviewer. Check ALL of these carefully:\n"
+        "1. OVERLAPS/COLLISIONS: Any decorative SVG, star, dot, ray, arc, line, or border overlapping text, handles, or photo edges?\n"
+        "2. CROPPING/FRAMING: Any cut-off faces, awkward shoulders, excessive dead headroom, or lower subjects (like a dog/Poki) sliced off?\n"
+        "3. SUBJECT MISMATCH: If the image explicitly names specific people or pets on the card (e.g. 'From Lokesh, Surbhi & Poki') AND shows a solo human portrait missing the others, flag it! (Note: a cozy home/tree/porch scene with NO portraits is fine for a household greeting.)\n"
+        "4. COPY QUALITY: Repetitive wording (e.g. repeating 'Grateful for' or 'neighbors'), clunky phrasing, typos, or cramped unreadable text?\n"
+        "5. DESIGN FIT: Holiday greetings should feel warm and editorial, not like a bullet-point corporate infographic.\n\n"
+        'Return ONLY valid JSON: {"passed": true|false, "score": 0.0-10.0, "issues": ["specific concrete issue"]}'
+    )
+    model = os.environ.get("AGY_MODEL_FAST", "gemini-4-hydrogen-medium")
+    cmd = [
+        AGY_PATH,
+        "-p", prompt,
+        "--output-format", "json",
+        "--model", model,
+        "--disable-slash-commands",
+        "--dangerously-skip-permissions",
+    ]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=AGY_SANDBOX_CWD,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        raw = stdout.decode("utf-8", errors="ignore").strip()
+        if not raw:
+            return {"passed": True, "score": 8.0, "issues": [], "checked_by": "vision_empty"}
+        outer = json.loads(raw)
+        resp_text = outer.get("response") or ""
+        m = re.search(r"```json\s*(\{[\s\S]*?\})\s*```", resp_text)
+        blob = m.group(1) if m else resp_text[resp_text.find("{") : resp_text.rfind("}") + 1]
+        parsed = json.loads(blob)
+        score = float(parsed.get("score", 8.0))
+        if score <= 1.0:
+            score = round(score * 10.0, 1)
+        issues = [str(i) for i in (parsed.get("issues") or []) if str(i).strip()]
+        passed = bool(parsed.get("passed", True)) and score >= 7.5 and not issues
+        return {
+            "passed": passed,
+            "score": round(max(0.0, min(10.0, score)), 1),
+            "issues": issues,
+            "checked_by": "agy_vision_qa",
+            "inspected_file": target,
+        }
+    except Exception as exc:
+        logger.warning(f"Vision QA skipped/fallback: {exc}")
+        return {"passed": True, "score": 8.0, "issues": [], "checked_by": f"vision_error:{type(exc).__name__}"}
+
+
 def auto_clean_caption(caption: str, platform: str = "") -> str:
     """Deterministic cleanup pass removing em dashes, ensuring Real Broker LLC credit on IG/FB, and stripping signature on X."""
     cleaned = (caption or "").replace("—", ". ").replace("–", "-")

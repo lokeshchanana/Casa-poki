@@ -400,8 +400,9 @@ def _build_maya_prompt(
     elif post_category == "holiday_greeting":
         channel_rules.extend([
             "- HOLIDAY GREETING POST RULES:",
-            "  * Warm, genuine, neighborly greeting from Lokesh (Loki), Surbhi & Poki (if personal/IG) or crisp warm wish (if X/Threads — NO signature on X/Threads!).",
-            "  * Rooted lightly in Pacific Northwest / Western WA warmth (cozy home, twinkling lights, gratitude for clients & neighbors) — NO sales pitch, NO market statistics, NO fake offers, NO generic corporate fluff.",
+            "  * Warm, genuine, neighborly greeting rooted lightly in Pacific Northwest warmth (cozy home, twinkling lights, gratitude for clients & community) — NO sales pitch, NO market statistics, NO fake offers, NO corporate bullet-point card copy.",
+            "  * SUBJECT CONSISTENCY (CRITICAL): ONLY name people/pets in `headline` / `subheadline` if they are actually present in the visual — if using a cozy home/porch/tree scene (no portraits), signing off 'Lokesh, Surbhi & Poki' is great!",
+            "  * NO REPETITION: Do NOT repeat the words 'Grateful for' or 'neighbors' across headline/subheadline/bullets. Set `bullets` to `[]` (holiday cards stay clean and minimal!).",
             "  * Note: This post intentionally bypasses RSS market-update rules.",
         ])
 
@@ -560,6 +561,7 @@ async def _render_non_monotonous_media(
     source_note: str,
     ai_image_prompt: str = "",
     ref_image_path: Optional[str] = None,
+    post_category: str = "market_update",
     use_agy: bool = True,
 ) -> tuple[List[str], str, List[str]]:
     """
@@ -634,6 +636,21 @@ async def _render_non_monotonous_media(
             source_note=source_note,
         )
         return [p], effective_mode, extra_asset_ids
+
+    # Clean full-bleed minimal layout for holiday greetings (NO bullet boxes, NO overlapping SVGs)
+    if post_category == "holiday_greeting" and not is_short_form:
+        clean_png = await social_html_studio.render_clean_holiday_card_html(
+            headline=draft.get("headline", "Warmest Season's Greetings"),
+            subheadline=draft.get("subheadline", ""),
+            photo_path=primary_asset,
+            style=style,
+            width=W,
+            height=H,
+            kicker=draft.get("kicker", "SEASON'S GREETINGS"),
+            platform=platform,
+        )
+        if clean_png and os.path.exists(clean_png):
+            return [clean_png], effective_mode, extra_asset_ids
 
     # For IG feed posts & visual tweets: try TRUE BESPOKE HTML/CSS/SVG art direction FIRST!
     if use_agy:
@@ -822,8 +839,61 @@ async def draft_verify_and_render_post(
         source_note=source_note,
         ai_image_prompt=ai_image_prompt,
         ref_image_path=ref_image_path,
+        post_category=post_category,
         use_agy=use_agy,
     )
+
+    # Post-Render Vision QA Gate (looks at the ACTUAL rendered PNG pixels!)
+    if use_agy and media_paths:
+        vision_qa = await social_critic.verify_rendered_media_with_vision(
+            media_paths=media_paths,
+            title=draft.get("headline", ""),
+            caption=draft.get("caption", ""),
+            platform=platform,
+            post_category=post_category,
+        )
+        critic_report["vision_qa"] = vision_qa
+        if not vision_qa.get("passed", True):
+            logger.warning(f"Vision QA flagged {platform} render ({vision_qa.get('issues')}); applying clean fallback re-render.")
+            # If bespoke HTML layout caused overlap/crop issues, fall back cleanly to full-bleed card
+            if not platform.startswith("instagram_carousel") and platform != "gbp_post":
+                fallback_img = vis.get("primary")
+                if effective_visual_mode == "ai_generated" and used_asset_ids:
+                    for aid in reversed(used_asset_ids):
+                        asset_rec = social_db.get_media_asset(aid) if hasattr(social_db, "get_media_asset") else None
+                        if asset_rec and asset_rec.get("file_path") and os.path.exists(asset_rec["file_path"]):
+                            fallback_img = asset_rec["file_path"]
+                            break
+                is_sf = platform in ("twitter", "threads")
+                cw, ch = (1200, 675) if is_sf else (1080, 1350)
+                re_png = await social_html_studio.render_clean_holiday_card_html(
+                    headline=draft.get("headline", ""),
+                    subheadline=draft.get("subheadline", ""),
+                    photo_path=fallback_img,
+                    style=style,
+                    width=cw,
+                    height=ch,
+                    kicker=draft.get("kicker", "WESTERN WA UPDATE"),
+                    platform=platform,
+                )
+                if re_png and os.path.exists(re_png):
+                    media_paths = [re_png]
+                    vision_qa_2 = await social_critic.verify_rendered_media_with_vision(
+                        media_paths=media_paths,
+                        title=draft.get("headline", ""),
+                        caption=draft.get("caption", ""),
+                        platform=platform,
+                        post_category=post_category,
+                    )
+                    critic_report["vision_qa_retry"] = vision_qa_2
+                    vision_qa = vision_qa_2
+            # Reflect vision QA honestly in critic_report warnings / score
+            if not vision_qa.get("passed", True):
+                critic_report.setdefault("feedback", []).extend(
+                    [f"VISION QA: {iss}" for iss in (vision_qa.get("issues") or [])]
+                )
+                v_score = float(vision_qa.get("score", 6.0))
+                critic_report["overall_score"] = round(min(float(critic_report.get("overall_score", 8.0)), v_score), 2)
 
     archetype_tag = "text_only" if effective_visual_mode == "text_only" else (
         "compact_carousel" if platform == "instagram_carousel" else style["id"]
@@ -1367,11 +1437,12 @@ Team deciding together: Devon Brooks, Maya Reyes, Audrey Chen, Nadia Kapoor, Leo
 UPCOMING HOLIDAY:
 - Holiday: {holiday['name']} ({target_date}, {holiday['days_until']} day(s) away)
 - Theme: {holiday['theme']}
-- Shared real Loki/Poki photos available in library: {'YES' if has_poki else 'NO'}
+- Shared real Loki/Poki photos available in library: {'YES' if has_poki else 'NO'} (NOTE: NO reference photo exists for Surbhi — only Lokesh & Poki!)
 
 OWNER PERMISSION:
 - Holiday greetings bypass the RSS-only market-update rule.
 - You are explicitly approved to **generate AI images** (`ai_generated`) if the team thinks a bespoke holiday visual elevates the post — either from scratch (`ai_use_ref: "none"`) or editing a shared photo/avatar (`ai_use_ref: "loki_and_poki_photo" | "poki_photo" | "loki_photo" | "avatar"`).
+- SUBJECT CONSISTENCY RULE: Because Surbhi has no reference photo, if you want to sign off from "Lokesh, Surbhi & Poki", prefer a cozy PNW holiday **home/porch/tree scene** (`ai_use_ref: "none"`). Only use `loki_and_poki_photo` if the card text says Loki & Poki (not Surbhi!).
 - Pick the best channel mix (typically `instagram_post` + `threads`, and optionally `twitter` if appropriate).
 - Instagram MUST be visual (`ai_generated`, `real_photo`, `animated_avatar`, or `bespoke_html`).
 - For `threads` / `twitter`, choose `text_only` OR `ai_generated` / `bespoke_html` — whichever feels most authentic and engaging!
