@@ -397,6 +397,13 @@ def _build_maya_prompt(
             "- WESTERN WASHINGTON LOCAL UPDATE RULES:",
             "  * Warm neighborly spotlight on a real Western WA local happening, community gem, transit update, or seasonal homeowner tip grounded ONLY in the vetted local source above (cite the source!).",
         ])
+    elif post_category == "holiday_greeting":
+        channel_rules.extend([
+            "- HOLIDAY GREETING POST RULES:",
+            "  * Warm, genuine, neighborly greeting from Lokesh (Loki), Surbhi & Poki (if personal/IG) or crisp warm wish (if X/Threads — NO signature on X/Threads!).",
+            "  * Rooted lightly in Pacific Northwest / Western WA warmth (cozy home, twinkling lights, gratitude for clients & neighbors) — NO sales pitch, NO market statistics, NO fake offers, NO generic corporate fluff.",
+            "  * Note: This post intentionally bypasses RSS market-update rules.",
+        ])
 
     if any(
         it.get("feed_id") == "feed_down_payment_resource"
@@ -1085,6 +1092,15 @@ async def _run_rss_editorial_cycle_locked(
             created_posts.append(joke_res["post"])
             x_created_this_run += 1
 
+    # Holiday & Seasonal Greeting check (bypasses RSS requirement once per holiday window)
+    holiday_result: Optional[Dict[str, Any]] = None
+    try:
+        holiday_result = await draft_holiday_greeting_posts(use_agy=use_agy)
+        if holiday_result and holiday_result.get("posts_created"):
+            created_posts.extend(holiday_result["posts_created"])
+    except Exception as e:
+        logger.warning(f"Holiday greeting check skipped due to error: {e}")
+
     return {
         "ok": True,
         "mode": "rss_cycle",
@@ -1098,6 +1114,7 @@ async def _run_rss_editorial_cycle_locked(
         },
         "ig_posts_last_7d_before": ig_count_7d,
         "council_decisions_count": len(decisions),
+        "holiday_check": holiday_result,
         "posts_created": created_posts,
         "blocked_drafts": blocked_drafts,
     }
@@ -1251,6 +1268,251 @@ async def run_ig_cadence_reminder_check(
 
 
 # ---------------------------------------------------------------------------
+# Holiday & Seasonal Greeting Engine (Team Council + AI Visuals)
+# ---------------------------------------------------------------------------
+
+def _nth_weekday_of_month(year: int, month: int, weekday: int, n: int):
+    """Return date of the nth occurrence (1-indexed) of weekday (0=Mon..6=Sun) in month."""
+    from datetime import date as _date
+    d = _date(year, month, 1)
+    offset = (weekday - d.weekday()) % 7
+    return _date(year, month, 1 + offset + (n - 1) * 7)
+
+
+def _last_weekday_of_month(year: int, month: int, weekday: int):
+    """Return date of the last occurrence of weekday (0=Mon..6=Sun) in month."""
+    from datetime import date as _date
+    next_month = _date(year + (1 if month == 12 else 0), 1 if month == 12 else month + 1, 1)
+    d = next_month - timedelta(days=1)
+    offset = (d.weekday() - weekday) % 7
+    return d - timedelta(days=offset)
+
+
+def get_holiday_calendar(year: int) -> List[Dict[str, Any]]:
+    """Major US & community-friendly holidays for Western WA real estate social greetings."""
+    from datetime import date as _date
+    return [
+        {"key": "new_years_day", "name": "New Year's Day", "date": _date(year, 1, 1), "theme": "fresh starts, new chapters, and welcoming the year ahead in Western WA"},
+        {"key": "mlk_day", "name": "Martin Luther King Jr. Day", "date": _nth_weekday_of_month(year, 1, 0, 3), "theme": "service, community, and building welcoming neighborhoods"},
+        {"key": "valentines_day", "name": "Valentine's Day", "date": _date(year, 2, 14), "theme": "loving where you live and the people you share home with"},
+        {"key": "memorial_day", "name": "Memorial Day", "date": _last_weekday_of_month(year, 5, 0), "theme": "gratitude and honoring those who served"},
+        {"key": "independence_day", "name": "4th of July", "date": _date(year, 7, 4), "theme": "Pacific Northwest summer evenings, backyard gatherings, and community pride"},
+        {"key": "labor_day", "name": "Labor Day", "date": _nth_weekday_of_month(year, 9, 0, 1), "theme": "celebrating hard work and the end of a PNW summer"},
+        {"key": "halloween", "name": "Halloween", "date": _date(year, 10, 31), "theme": "cozy porch pumpkins, trick-or-treaters, and spooky PNW fall vibes"},
+        {"key": "veterans_day", "name": "Veterans Day", "date": _date(year, 11, 11), "theme": "heartfelt gratitude for veterans and military families (including JBLM/South Sound)"},
+        {"key": "thanksgiving", "name": "Thanksgiving", "date": _nth_weekday_of_month(year, 11, 3, 4), "theme": "gratitude for clients, neighbors, and gathering around the table"},
+        {"key": "christmas", "name": "Christmas", "date": _date(year, 12, 25), "theme": "warm twinkling lights, cozy winter homes, and gratitude from Lokesh, Surbhi & Poki"},
+        {"key": "new_years_eve", "name": "New Year's Eve", "date": _date(year, 12, 31), "theme": "reflecting on the year's milestones and wishing neighbors a bright new year"},
+    ]
+
+
+def get_upcoming_holiday(now_pt: Optional[datetime] = None, lead_days: int = 1) -> Optional[Dict[str, Any]]:
+    """Returns the next holiday occurring today or within `lead_days` ahead (PT timezone)."""
+    if now_pt is None:
+        now_pt = datetime.now(social_tools.PT_TZ)
+    today = now_pt.date()
+    candidates = get_holiday_calendar(today.year) + get_holiday_calendar(today.year + 1)
+    for h in candidates:
+        delta = (h["date"] - today).days
+        if 0 <= delta <= lead_days:
+            return {**h, "days_until": delta, "date_str": h["date"].isoformat()}
+    return None
+
+
+def _holiday_already_drafted(holiday_name: str, year: int) -> bool:
+    """Checks if a non-rejected holiday_greeting post for this holiday & year already exists."""
+    needle = holiday_name.lower()
+    yr = str(year)
+    conn = social_db._conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT title, caption, created_at, editorial_rationale
+            FROM social_posts
+            WHERE post_category = 'holiday_greeting'
+              AND status != 'REJECTED'
+              AND created_at LIKE ?
+            """,
+            (f"{yr}%",),
+        ).fetchall()
+    finally:
+        conn.close()
+    for r in rows:
+        blob = f"{r['title'] or ''} {r['caption'] or ''} {r['editorial_rationale'] or ''}".lower()
+        if needle in blob:
+            return True
+    return False
+
+
+async def run_holiday_council(
+    holiday: Dict[str, Any],
+    recent_styles: List[str],
+    use_agy: bool = True,
+) -> Dict[str, Any]:
+    """
+    Lets the entire Social Media Team (Devon, Maya, Audrey, Nadia, Leo, Priya) collectively
+    decide which channels to cover for a holiday greeting and whether to generate a fresh AI
+    image (or edit a Loki/Poki photo/avatar) vs use a real photo / avatar / text-only post.
+    """
+    style_ids = [s["id"] for s in social_html_studio.VISUAL_STYLES]
+    avoid_styles = recent_styles[:4]
+    photos = social_db.list_media_assets(asset_type="photo")
+    has_poki = any(p.get("subject_tag") in ("poki", "loki_and_poki") for p in photos)
+    target_date = holiday["date_str"]
+
+    if use_agy:
+        prompt = f"""You are the Social Media Editorial Council for Lokesh Chanana (Loki), REALTOR® at Real Broker LLC (King, Pierce, Thurston & Snohomish Counties, WA).
+Team deciding together: Devon Brooks, Maya Reyes, Audrey Chen, Nadia Kapoor, Leo Bennett, Priya Nair.
+
+UPCOMING HOLIDAY:
+- Holiday: {holiday['name']} ({target_date}, {holiday['days_until']} day(s) away)
+- Theme: {holiday['theme']}
+- Shared real Loki/Poki photos available in library: {'YES' if has_poki else 'NO'}
+
+OWNER PERMISSION:
+- Holiday greetings bypass the RSS-only market-update rule.
+- You are explicitly approved to **generate AI images** (`ai_generated`) if the team thinks a bespoke holiday visual elevates the post — either from scratch (`ai_use_ref: "none"`) or editing a shared photo/avatar (`ai_use_ref: "loki_and_poki_photo" | "poki_photo" | "loki_photo" | "avatar"`).
+- Pick the best channel mix (typically `instagram_post` + `threads`, and optionally `twitter` if appropriate).
+- Instagram MUST be visual (`ai_generated`, `real_photo`, `animated_avatar`, or `bespoke_html`).
+- For `threads` / `twitter`, choose `text_only` OR `ai_generated` / `bespoke_html` — whichever feels most authentic and engaging!
+- Available visual styles: {', '.join(style_ids)}. Avoid recently used: {', '.join(avoid_styles) or 'none'}.
+- Available avatar moods: laughing, thinking, surprised, tablet, pnw_jacket, thumbs_up, clipboard, coffee, keys, pointing.
+- If choosing `ai_generated`, write a concrete `ai_image_prompt` with camera/lens, lighting, and exact PNW holiday scene details (NO buzzwords like "cinematic", "8k", "ultra-realistic", NO text/watermarks in the image).
+
+Respond ONLY with valid JSON:
+{{
+  "rationale": "1-2 sentences explaining the team's collective decision on channels and imagery.",
+  "assignments": [
+    {{
+      "platform": "instagram_post" | "threads" | "twitter",
+      "visual_mode": "ai_generated" | "real_photo" | "animated_avatar" | "bespoke_html" | "text_only",
+      "preferred_style": "pnw_magazine_editorial",
+      "avatar_mood": "coffee",
+      "photo_subject": "loki_and_poki",
+      "ai_image_prompt": "Concrete camera/lens + lighting + scene prompt if visual_mode is ai_generated",
+      "ai_use_ref": "none" | "loki_photo" | "poki_photo" | "loki_and_poki_photo" | "avatar",
+      "target_date": "{target_date}",
+      "angle": "Warm, non-salesy {holiday['name']} greeting tailored for this platform."
+    }}
+  ]
+}}"""
+        res = await _call_agy_json(prompt, model_tier="balanced", timeout_sec=75)
+        if res and isinstance(res.get("assignments"), list) and res["assignments"]:
+            return res
+
+    # Deterministic fallback if agy is unavailable
+    return {
+        "rationale": f"Team selected visual Instagram greeting + concise Threads greeting for {holiday['name']}.",
+        "assignments": [
+            {
+                "platform": "instagram_post",
+                "visual_mode": "ai_generated",
+                "preferred_style": "pnw_magazine_editorial",
+                "avatar_mood": "",
+                "photo_subject": "",
+                "ai_image_prompt": f"35mm editorial photograph of a cozy Pacific Northwest craftsman home porch decorated for {holiday['name']} with warm golden string lights, cedar garland, light evening drizzle reflecting on stone steps, evergreen fir trees in twilight mist, shallow depth of field, zero text, zero watermarks.",
+                "ai_use_ref": "none",
+                "target_date": target_date,
+                "angle": f"Warm {holiday['name']} greeting from Lokesh, Surbhi & Poki celebrating home and community in Western WA.",
+            },
+            {
+                "platform": "threads",
+                "visual_mode": "text_only",
+                "preferred_style": "",
+                "avatar_mood": "",
+                "photo_subject": "",
+                "ai_image_prompt": "",
+                "ai_use_ref": "none",
+                "target_date": target_date,
+                "angle": f"Short, heartfelt {holiday['name']} wish to Western WA neighbors — no sales pitch, no signature.",
+            },
+        ],
+    }
+
+
+async def draft_holiday_greeting_posts(
+    holiday: Optional[Dict[str, Any]] = None,
+    force: bool = False,
+    use_agy: bool = True,
+) -> Dict[str, Any]:
+    """
+    Checks for an upcoming holiday (today or tomorrow in PT). If none already drafted,
+    convenes the full Social Media Team to decide channels + visuals (including AI image
+    generation if appropriate) and stages drafts in `PENDING_APPROVAL`.
+    """
+    social_db.init_social_db()
+    now_pt = datetime.now(social_tools.PT_TZ)
+    target = holiday or get_upcoming_holiday(now_pt=now_pt, lead_days=1)
+    if not target:
+        return {"ok": True, "action": "NO_UPCOMING_HOLIDAY", "posts_created": []}
+
+    if not force and _holiday_already_drafted(target["name"], target["date"].year):
+        return {
+            "ok": True,
+            "action": "ALREADY_DRAFTED",
+            "holiday": target["name"],
+            "posts_created": [],
+        }
+
+    recent_styles = social_db.get_recent_visual_styles(limit=5)
+    council = await run_holiday_council(target, recent_styles=recent_styles, use_agy=use_agy)
+    rationale = str(council.get("rationale") or f"Holiday greeting for {target['name']}.")
+    created_posts: List[Dict[str, Any]] = []
+    blocked_drafts: List[Dict[str, Any]] = []
+
+    for idx, assign in enumerate(council.get("assignments") or []):
+        plat = str(assign.get("platform") or "instagram_post").strip().lower()
+        if plat not in ("instagram_post", "instagram_carousel", "threads", "twitter"):
+            continue
+        vmode = str(assign.get("visual_mode") or ("text_only" if plat in ("threads", "twitter") else "ai_generated")).strip().lower()
+        if plat.startswith("instagram") and vmode == "text_only":
+            vmode = "ai_generated"
+        tdate = str(assign.get("target_date") or target["date_str"]).strip()
+        sched_override = ""
+        if plat == "threads":
+            parsed_td = social_tools.extract_time_sensitive_date(tdate, now_pt)
+            if parsed_td and parsed_td >= now_pt.date():
+                base_dt = (
+                    max(now_pt + timedelta(minutes=20), now_pt.replace(hour=9, minute=0, second=0, microsecond=0))
+                    if parsed_td == now_pt.date()
+                    else datetime(parsed_td.year, parsed_td.month, parsed_td.day, 9, 0, tzinfo=social_tools.PT_TZ)
+                )
+                sched_override = (base_dt + timedelta(minutes=idx * 60)).replace(second=0, microsecond=0).isoformat()
+
+        res = await draft_verify_and_render_post(
+            rss_items=[],
+            platform=plat,
+            visual_mode=vmode,
+            post_category="holiday_greeting",
+            angle=str(assign.get("angle") or f"Warm {target['name']} greeting."),
+            source_citation="",
+            preferred_style=str(assign.get("preferred_style") or ""),
+            avatar_mood=str(assign.get("avatar_mood") or ""),
+            photo_subject=str(assign.get("photo_subject") or ""),
+            ai_image_prompt=str(assign.get("ai_image_prompt") or ""),
+            ai_use_ref=str(assign.get("ai_use_ref") or "none"),
+            editorial_rationale=f"[Holiday: {target['name']} {target['date_str']}] {rationale}",
+            scheduled_for=sched_override,
+            target_date=tdate,
+            use_agy=use_agy,
+        )
+        if res.get("ok") and res.get("post"):
+            created_posts.append(res["post"])
+        else:
+            blocked_drafts.append({"platform": plat, "reason": res.get("reason", "Blocked")})
+
+    return {
+        "ok": True,
+        "action": "DRAFTED_HOLIDAY_GREETING",
+        "holiday": target["name"],
+        "date": target["date_str"],
+        "rationale": rationale,
+        "posts_created": created_posts,
+        "blocked_drafts": blocked_drafts,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Unified Entrypoint (Backward Compatible + New v3 Modes)
 # ---------------------------------------------------------------------------
 
@@ -1274,6 +1536,9 @@ async def run_autonomous_social_pipeline(
 
     if mode in ("rss_cycle", "weekly", "daily_radar"):
         return await run_rss_editorial_cycle(include_p3=(mode == "weekly"), use_agy=use_agy)
+
+    if mode in ("holiday", "holiday_greeting"):
+        return await draft_holiday_greeting_posts(force=False, use_agy=use_agy)
 
     if mode == "ig_cadence_check":
         return await run_ig_cadence_reminder_check(use_agy=use_agy)
