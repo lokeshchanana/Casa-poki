@@ -8,6 +8,7 @@ Type=oneshot
 User=lokesh
 WorkingDirectory=/home/lokesh/Casa-poki/real-estate
 ExecStart=/usr/bin/python3 /home/lokesh/Casa-poki/real-estate/sync_instagram_reels.py --auto
+ExecStartPost=/usr/bin/python3 /home/lokesh/Casa-poki/real-estate/scripts/sync_cf_r2.py
 TimeoutSec=180
 StandardOutput=journal
 StandardError=journal
