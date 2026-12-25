@@ -375,6 +375,7 @@ async def open_house_sign_in_webhook(request: Request) -> Dict[str, Any]:
             upd["phones"] = {"primaryPhoneNumber": phone}
         if email and not (found.get("emails") or {}).get("primaryEmail"):
             upd["emails"] = {"primaryEmail": email}
+            upd["canEmail"] = True
         await _crm_request(f"/rest/people/{person_id}", "PATCH", upd)
 
         cur_name_obj = found.get("name") or {}
@@ -617,6 +618,7 @@ async def website_contact_webhook(request: Request) -> Dict[str, Any]:
             upd["phones"] = {"primaryPhoneNumber": phone}
         if email and not (found.get("emails") or {}).get("primaryEmail"):
             upd["emails"] = {"primaryEmail": email}
+            upd["canEmail"] = True
         await _crm_request(f"/rest/people/{person_id}", "PATCH", upd)
     else:
         new_person: Dict[str, Any] = {
