@@ -308,6 +308,121 @@ async def get_worker_health(hours: int = 24, script_name: str = DEFAULT_WORKER_N
     }
 
 
+def _rate_cwv(metric: str, value: Optional[float]) -> Optional[str]:
+    if value is None:
+        return None
+    thresholds = {
+        "lcp_ms": (2500.0, 4000.0),
+        "inp_ms": (200.0, 500.0),
+        "cls": (0.1, 0.25),
+        "fcp_ms": (1800.0, 3000.0),
+        "ttfb_ms": (800.0, 1800.0),
+    }
+    if metric not in thresholds:
+        return None
+    good, poor = thresholds[metric]
+    if value <= good:
+        return "good"
+    if value <= poor:
+        return "needs_improvement"
+    return "poor"
+
+
+async def get_web_vitals(days: int = 7, host: str = DEFAULT_APEX_HOST) -> Dict[str, Any]:
+    """Real-user Core Web Vitals & RUM pageloads from Cloudflare Web Analytics (free tier)."""
+    cfg = _get_cf_config()
+    if not cfg["account_id"]:
+        return {"ok": False, "configured": False, "error": "CLOUDFLARE_ACCOUNT_ID is not set."}
+
+    days = max(1, min(int(days or 7), 30))
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    until = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    query = """
+    query($acct: String!, $since: Time!, $until: Time!, $host: String!) {
+      viewer {
+        accounts(filter: {accountTag: $acct}) {
+          rumPageloadEventsAdaptiveGroups(
+            limit: 5,
+            filter: {datetime_geq: $since, datetime_leq: $until, requestHost: $host}
+          ) {
+            count
+            sum { visits }
+          }
+          rumWebVitalsEventsAdaptiveGroups(
+            limit: 5,
+            filter: {datetime_geq: $since, datetime_leq: $until, requestHost: $host}
+          ) {
+            count
+            quantiles {
+              largestContentfulPaintP75
+              interactionToNextPaintP75
+              cumulativeLayoutShiftP75
+              firstContentfulPaintP75
+              timeToFirstByteP75
+            }
+          }
+        }
+      }
+    }
+    """
+    res = await _graphql_query(
+        query,
+        {"acct": cfg["account_id"], "since": since, "until": until, "host": host},
+    )
+    if not res.get("ok"):
+        return res
+
+    accts = ((res.get("data") or {}).get("viewer") or {}).get("accounts") or []
+    acct = accts[0] if accts else {}
+    pageloads = acct.get("rumPageloadEventsAdaptiveGroups") or []
+    vitals_rows = acct.get("rumWebVitalsEventsAdaptiveGroups") or []
+
+    page_views = int(pageloads[0].get("count") or 0) if pageloads else 0
+    visits = int(((pageloads[0].get("sum") or {}).get("visits")) or 0) if pageloads else 0
+
+    samples = 0
+    lcp_ms = inp_ms = cls_val = fcp_ms = ttfb_ms = None
+    if vitals_rows:
+        samples = int(vitals_rows[0].get("count") or 0)
+        q = vitals_rows[0].get("quantiles") or {}
+
+        def _us_to_ms(val: Any) -> Optional[float]:
+            if val is None:
+                return None
+            return round(float(val) / 1000.0, 1)
+
+        lcp_ms = _us_to_ms(q.get("largestContentfulPaintP75"))
+        inp_ms = _us_to_ms(q.get("interactionToNextPaintP75"))
+        fcp_ms = _us_to_ms(q.get("firstContentfulPaintP75"))
+        ttfb_ms = _us_to_ms(q.get("timeToFirstByteP75"))
+        if q.get("cumulativeLayoutShiftP75") is not None:
+            cls_val = round(float(q["cumulativeLayoutShiftP75"]), 4)
+
+    return {
+        "ok": True,
+        "host": host,
+        "window_days": days,
+        "range": f"{since}..{until}",
+        "page_views": page_views,
+        "visits": visits,
+        "cwv_samples": samples,
+        "lcp_p75_ms": lcp_ms,
+        "inp_p75_ms": inp_ms,
+        "cls_p75": cls_val,
+        "fcp_p75_ms": fcp_ms,
+        "ttfb_p75_ms": ttfb_ms,
+        "ratings": {
+            "lcp": _rate_cwv("lcp_ms", lcp_ms),
+            "inp": _rate_cwv("inp_ms", inp_ms),
+            "cls": _rate_cwv("cls", cls_val),
+            "fcp": _rate_cwv("fcp_ms", fcp_ms),
+            "ttfb": _rate_cwv("ttfb_ms", ttfb_ms),
+        },
+    }
+
+
 async def get_cloudflare_performance_summary(days: int = 14, hours: int = 24) -> Dict[str, Any]:
     """Unified read-only Cloudflare summary with SEO/reliability anomaly flags."""
     if not is_configured():
@@ -320,6 +435,7 @@ async def get_cloudflare_performance_summary(days: int = 14, hours: int = 24) ->
     daily = await get_zone_daily_trend(days=days)
     apex = await get_apex_breakdown(hours=hours)
     worker = await get_worker_health(hours=hours)
+    web_vitals = await get_web_vitals(days=min(days, 30), host=DEFAULT_APEX_HOST)
 
     flags: List[Dict[str, str]] = []
     if apex.get("ok"):
@@ -360,13 +476,34 @@ async def get_cloudflare_performance_summary(days: int = 14, hours: int = 24) ->
                 "code": "WORKER_QUOTA_HEADROOM",
                 "message": f"Worker invocations at {worker['free_tier_usage_pct']}% of free-tier allowance.",
             })
+    if web_vitals.get("ok") and web_vitals.get("cwv_samples", 0) >= 5:
+        ratings = web_vitals.get("ratings") or {}
+        if ratings.get("lcp") in ("needs_improvement", "poor"):
+            flags.append({
+                "severity": "MEDIUM" if ratings["lcp"] == "needs_improvement" else "HIGH",
+                "code": "CWV_LCP_SLOW",
+                "message": f"Real-user LCP P75 is {web_vitals['lcp_p75_ms']} ms ({ratings['lcp']}; target <= 2500 ms).",
+            })
+        if ratings.get("inp") in ("needs_improvement", "poor"):
+            flags.append({
+                "severity": "MEDIUM" if ratings["inp"] == "needs_improvement" else "HIGH",
+                "code": "CWV_INP_SLOW",
+                "message": f"Real-user INP P75 is {web_vitals['inp_p75_ms']} ms ({ratings['inp']}; target <= 200 ms).",
+            })
+        if ratings.get("cls") in ("needs_improvement", "poor"):
+            flags.append({
+                "severity": "MEDIUM" if ratings["cls"] == "needs_improvement" else "HIGH",
+                "code": "CWV_CLS_HIGH",
+                "message": f"Real-user CLS P75 is {web_vitals['cls_p75']} ({ratings['cls']}; target <= 0.1).",
+            })
 
     return {
-        "ok": bool(daily.get("ok") or apex.get("ok") or worker.get("ok")),
+        "ok": bool(daily.get("ok") or apex.get("ok") or worker.get("ok") or web_vitals.get("ok")),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "flags": flags,
         "apex": apex,
         "worker": worker,
+        "web_vitals": web_vitals,
         "daily_trend": daily,
-        "note": "Read-only Cloudflare Free-tier analytics (note: edgeTimeToFirstByteMs requires paid plan; use curl/GSC CWV for TTFB).",
+        "note": "Read-only Cloudflare Free-tier analytics including RUM Web Analytics Core Web Vitals (LCP, INP, CLS, FCP, TTFB P75).",
     }
