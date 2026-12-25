@@ -112,6 +112,7 @@ async def _seo_weekly_audit_loop() -> None:
             last_ts = seo_tools.get_last_audit_timestamp()
             if last_ts is None or (_time.time() - last_ts) >= 7 * 24 * 3600:
                 await seo_tools.audit_website(check_live=True)
+                await seo_tools.compare_seo_performance(gsc_days=28, cf_days=14, cf_hours=24, save_snapshot=True)
         except Exception as exc:
             print(f"[seo_weekly_audit] error: {exc}")
         await asyncio.sleep(6 * 3600)

@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+import cloudflare_analytics
 import social_gbp_drive
 import workspace_tools
 
@@ -91,6 +92,13 @@ def init_seo_db() -> None:
                 sources_json TEXT NOT NULL DEFAULT '[]',
                 status TEXT NOT NULL DEFAULT 'PENDING_APPROVAL',
                 drive_result_json TEXT
+            );
+            CREATE TABLE IF NOT EXISTS seo_perf_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                metrics_json TEXT NOT NULL,
+                insights_json TEXT NOT NULL
             );
             """
         )
@@ -482,6 +490,428 @@ async def query_search_console(
         return {"ok": False, "error": str(exc)}
 
 
+async def query_ga4_report(
+    days: int = 28,
+    row_limit: int = 25,
+) -> Dict[str, Any]:
+    """Query Google Analytics 4 Data API (read-only) for traffic, engagement, landing pages & GBP UTMs."""
+    property_id = os.environ.get("GA4_PROPERTY_ID", "").strip()
+    if not property_id:
+        return {
+            "ok": False,
+            "configured": False,
+            "error": "GA4_PROPERTY_ID is not configured in /tank/agents/.env.",
+            "setup_steps": [
+                "Set GA4_PROPERTY_ID=<numeric property id> in /tank/agents/.env.",
+                "Enable 'Google Analytics Data API' in Google Cloud project 1079489206803.",
+                "Re-authorize Google Workspace OAuth once so analytics.readonly scope is granted.",
+            ],
+        }
+
+    token = await workspace_tools.get_valid_access_token()
+    if not token:
+        return {
+            "ok": False,
+            "error": "Google OAuth token not authorized yet. Authorize Google Workspace OAuth first.",
+        }
+
+    days = max(1, min(int(days or 28), 365))
+    row_limit = max(1, min(int(row_limit or 25), 100))
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    endpoint = f"https://analyticsdata.googleapis.com/v1beta/properties/{property_id}:runReport"
+    date_ranges = [{"startDate": f"{days}daysAgo", "endDate": "today"}]
+
+    def _parse_rows(data: Dict[str, Any], dim_names: List[str], met_names: List[str]) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for row in data.get("rows") or []:
+            item: Dict[str, Any] = {}
+            for i, dn in enumerate(dim_names):
+                vals = row.get("dimensionValues") or []
+                item[dn] = vals[i].get("value", "") if i < len(vals) else ""
+            for i, mn in enumerate(met_names):
+                vals = row.get("metricValues") or []
+                raw = vals[i].get("value", "0") if i < len(vals) else "0"
+                try:
+                    item[mn] = round(float(raw), 4) if "." in str(raw) else int(raw)
+                except ValueError:
+                    item[mn] = raw
+            out.append(item)
+        return out
+
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            # 1. Overview totals
+            r_tot = await client.post(
+                endpoint,
+                headers=headers,
+                json={
+                    "dateRanges": date_ranges,
+                    "metrics": [
+                        {"name": "sessions"},
+                        {"name": "activeUsers"},
+                        {"name": "engagedSessions"},
+                        {"name": "engagementRate"},
+                        {"name": "averageSessionDuration"},
+                        {"name": "screenPageViews"},
+                        {"name": "eventCount"},
+                    ],
+                },
+            )
+            if r_tot.status_code in (401, 403):
+                return {
+                    "ok": False,
+                    "status_code": r_tot.status_code,
+                    "error": "GA4 Data API scope/access not enabled on the current OAuth token.",
+                    "property_id": property_id,
+                    "setup_steps": [
+                        "1. Enable 'Google Analytics Data API' in Google Cloud project 1079489206803.",
+                        "2. Re-authorize Google Workspace OAuth once so the 'analytics.readonly' scope is granted.",
+                        "3. Confirm the authorized Google account has Viewer access on GA4 property " + property_id + ".",
+                    ],
+                }
+            r_tot.raise_for_status()
+
+            # 2. Channel / source-medium breakdown (captures utm_source=gbp!)
+            r_src = await client.post(
+                endpoint,
+                headers=headers,
+                json={
+                    "dateRanges": date_ranges,
+                    "dimensions": [
+                        {"name": "sessionDefaultChannelGroup"},
+                        {"name": "sessionSourceMedium"},
+                    ],
+                    "metrics": [
+                        {"name": "sessions"},
+                        {"name": "engagedSessions"},
+                        {"name": "engagementRate"},
+                    ],
+                    "orderBys": [{"metric": {"metricName": "sessions"}, "desc": True}],
+                    "limit": row_limit,
+                },
+            )
+            r_src.raise_for_status()
+
+            # 3. Top landing pages
+            r_lp = await client.post(
+                endpoint,
+                headers=headers,
+                json={
+                    "dateRanges": date_ranges,
+                    "dimensions": [{"name": "landingPagePlusQueryString"}],
+                    "metrics": [
+                        {"name": "sessions"},
+                        {"name": "engagedSessions"},
+                        {"name": "engagementRate"},
+                        {"name": "averageSessionDuration"},
+                    ],
+                    "orderBys": [{"metric": {"metricName": "sessions"}, "desc": True}],
+                    "limit": row_limit,
+                },
+            )
+            r_lp.raise_for_status()
+
+        tot_rows = _parse_rows(
+            r_tot.json(),
+            [],
+            ["sessions", "activeUsers", "engagedSessions", "engagementRate", "averageSessionDuration", "screenPageViews", "eventCount"],
+        )
+        channels = _parse_rows(
+            r_src.json(),
+            ["channel", "source_medium"],
+            ["sessions", "engagedSessions", "engagementRate"],
+        )
+        landing_pages = _parse_rows(
+            r_lp.json(),
+            ["landing_page"],
+            ["sessions", "engagedSessions", "engagementRate", "averageSessionDuration"],
+        )
+        gbp_referrals = [c for c in channels if "gbp" in str(c.get("source_medium", "")).lower()]
+
+        return {
+            "ok": True,
+            "property_id": property_id,
+            "range": f"{days}daysAgo..today",
+            "totals": tot_rows[0] if tot_rows else {},
+            "channels": channels,
+            "gbp_referrals": gbp_referrals,
+            "landing_pages": landing_pages,
+        }
+    except Exception as exc:
+        return {"ok": False, "property_id": property_id, "error": f"GA4 query failed: {exc}"}
+
+
+def _get_latest_audit_brief() -> Optional[Dict[str, Any]]:
+    init_seo_db()
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT created_at, summary, findings_json FROM seo_audits ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "created_at": row["created_at"],
+            "summary": row["summary"],
+            "findings": json.loads(row["findings_json"] or "{}"),
+        }
+    finally:
+        conn.close()
+
+
+def _get_previous_snapshot() -> Optional[Dict[str, Any]]:
+    init_seo_db()
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT created_at, summary, metrics_json FROM seo_perf_snapshots ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "created_at": row["created_at"],
+            "summary": row["summary"],
+            "metrics": json.loads(row["metrics_json"] or "{}"),
+        }
+    finally:
+        conn.close()
+
+
+def list_perf_snapshots(limit: int = 10) -> Dict[str, Any]:
+    init_seo_db()
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT id, created_at, summary, metrics_json, insights_json "
+            "FROM seo_perf_snapshots ORDER BY id DESC LIMIT ?",
+            (max(1, min(int(limit or 10), 50)),),
+        ).fetchall()
+        items = [
+            {
+                "id": r["id"],
+                "created_at": r["created_at"],
+                "summary": r["summary"],
+                "metrics": json.loads(r["metrics_json"] or "{}"),
+                "insights": json.loads(r["insights_json"] or "[]"),
+            }
+            for r in rows
+        ]
+        return {"ok": True, "snapshots": items}
+    finally:
+        conn.close()
+
+
+async def compare_seo_performance(
+    gsc_days: int = 28,
+    cf_days: int = 14,
+    cf_hours: int = 24,
+    save_snapshot: bool = True,
+) -> Dict[str, Any]:
+    """
+    Pulls Cloudflare Edge Analytics, Google Search Console, GA4 (when authorized),
+    and the latest local website audit side-by-side to produce SEO insights and
+    prioritized recommendations. Optionally saves a historical snapshot.
+    """
+    init_seo_db()
+    prev = _get_previous_snapshot()
+
+    cf = await cloudflare_analytics.get_cloudflare_performance_summary(days=cf_days, hours=cf_hours)
+    gsc_queries = await query_search_console(days=gsc_days, dimensions=["query", "page"], row_limit=50)
+    gsc_pages = await query_search_console(days=gsc_days, dimensions=["page"], row_limit=30)
+    ga4 = await query_ga4_report(days=gsc_days, row_limit=25)
+    audit = _get_latest_audit_brief()
+    pending_recs = list_recommendations(status="PENDING_APPROVAL", limit=15)
+
+    insights: List[Dict[str, str]] = []
+    compact_metrics: Dict[str, Any] = {}
+
+    # Cloudflare metrics & flags
+    if cf.get("ok"):
+        apex = cf.get("apex") or {}
+        worker = cf.get("worker") or {}
+        compact_metrics["cloudflare"] = {
+            "apex_cache_hit_pct": apex.get("cache_hit_pct"),
+            "apex_total_requests_24h": apex.get("total_requests"),
+            "apex_status_404_24h": apex.get("status_404"),
+            "apex_status_504_24h": apex.get("status_504"),
+            "apex_status_5xx_24h": apex.get("status_5xx"),
+            "worker_requests_24h": worker.get("total_requests"),
+            "worker_errors_24h": worker.get("total_errors"),
+            "worker_cpu_p50_ms": worker.get("cpu_p50_ms"),
+            "worker_free_tier_pct": worker.get("free_tier_usage_pct"),
+        }
+        for fl in cf.get("flags") or []:
+            insights.append({
+                "source": "cloudflare",
+                "severity": fl.get("severity", "INFO"),
+                "message": fl.get("message", ""),
+            })
+    else:
+        insights.append({
+            "source": "cloudflare",
+            "severity": "INFO",
+            "message": f"Cloudflare analytics unavailable: {cf.get('error', 'unknown')}",
+        })
+
+    # GSC metrics & striking-distance opportunities
+    striking_distance: List[Dict[str, Any]] = []
+    low_ctr_pages: List[Dict[str, Any]] = []
+    if gsc_queries.get("ok"):
+        q_rows = ((gsc_queries.get("data") or {}).get("rows") or [])
+        total_clicks = sum(int(r.get("clicks") or 0) for r in q_rows)
+        total_imp = sum(int(r.get("impressions") or 0) for r in q_rows)
+        avg_pos = (
+            round(
+                sum(float(r.get("position") or 0) * int(r.get("impressions") or 0) for r in q_rows) / total_imp,
+                2,
+            )
+            if total_imp
+            else 0.0
+        )
+        compact_metrics["gsc"] = {
+            "range": gsc_queries.get("range"),
+            "query_page_rows": len(q_rows),
+            "clicks": total_clicks,
+            "impressions": total_imp,
+            "avg_position": avg_pos,
+        }
+        for r in q_rows:
+            keys = r.get("keys") or ["", ""]
+            pos = float(r.get("position") or 0)
+            imp = int(r.get("impressions") or 0)
+            if 8.0 <= pos <= 25.0 and imp >= 3:
+                striking_distance.append({
+                    "query": keys[0],
+                    "page": keys[1] if len(keys) > 1 else "",
+                    "position": round(pos, 1),
+                    "impressions": imp,
+                    "clicks": int(r.get("clicks") or 0),
+                    "ctr": round(float(r.get("ctr") or 0) * 100, 2),
+                })
+        striking_distance.sort(key=lambda x: (-x["impressions"], x["position"]))
+        if striking_distance:
+            top = striking_distance[0]
+            insights.append({
+                "source": "gsc",
+                "severity": "OPPORTUNITY",
+                "message": (
+                    f"{len(striking_distance)} striking-distance query/page pairs (pos 8–25). "
+                    f"Top target: '{top['query']}' at pos {top['position']} ({top['impressions']} imp) -> {top['page']}."
+                ),
+            })
+    else:
+        insights.append({
+            "source": "gsc",
+            "severity": "INFO",
+            "message": f"GSC unavailable: {gsc_queries.get('error', 'unknown')}",
+        })
+
+    if gsc_pages.get("ok"):
+        p_rows = ((gsc_pages.get("data") or {}).get("rows") or [])
+        for r in p_rows:
+            imp = int(r.get("impressions") or 0)
+            ctr = float(r.get("ctr") or 0)
+            if imp >= 20 and ctr < 0.02:
+                low_ctr_pages.append({
+                    "page": (r.get("keys") or [""])[0],
+                    "impressions": imp,
+                    "clicks": int(r.get("clicks") or 0),
+                    "ctr_pct": round(ctr * 100, 2),
+                    "position": round(float(r.get("position") or 0), 1),
+                })
+        if low_ctr_pages:
+            insights.append({
+                "source": "gsc",
+                "severity": "OPPORTUNITY",
+                "message": f"{len(low_ctr_pages)} pages have >=20 impressions with CTR <2% — strong title/meta description test candidates.",
+            })
+
+    # GA4 metrics
+    if ga4.get("ok"):
+        t = ga4.get("totals") or {}
+        compact_metrics["ga4"] = {
+            "property_id": ga4.get("property_id"),
+            "range": ga4.get("range"),
+            "sessions": t.get("sessions", 0),
+            "active_users": t.get("activeUsers", 0),
+            "engaged_sessions": t.get("engagedSessions", 0),
+            "engagement_rate_pct": round(float(t.get("engagementRate") or 0) * 100, 2),
+            "avg_session_duration_s": round(float(t.get("averageSessionDuration") or 0), 1),
+            "page_views": t.get("screenPageViews", 0),
+            "gbp_referral_sessions": sum(int(g.get("sessions") or 0) for g in (ga4.get("gbp_referrals") or [])),
+        }
+        gbp_s = compact_metrics["ga4"]["gbp_referral_sessions"]
+        if gbp_s > 0:
+            insights.append({
+                "source": "ga4",
+                "severity": "POSITIVE",
+                "message": f"GBP UTM links drove {gbp_s} sessions over {ga4.get('range')}.",
+            })
+    else:
+        insights.append({
+            "source": "ga4",
+            "severity": "INFO",
+            "message": f"GA4 pending authorization: {ga4.get('error', 'not configured')}",
+        })
+
+    # Previous snapshot delta summary
+    deltas: Dict[str, Any] = {}
+    if prev and prev.get("metrics"):
+        pm = prev["metrics"]
+        if "cloudflare" in compact_metrics and "cloudflare" in pm:
+            c_now = compact_metrics["cloudflare"]
+            c_old = pm["cloudflare"]
+            if c_now.get("apex_cache_hit_pct") is not None and c_old.get("apex_cache_hit_pct") is not None:
+                deltas["cf_cache_hit_pct_delta"] = round(
+                    c_now["apex_cache_hit_pct"] - c_old["apex_cache_hit_pct"], 2
+                )
+        if "gsc" in compact_metrics and "gsc" in pm:
+            deltas["gsc_impressions_delta"] = (
+                compact_metrics["gsc"]["impressions"] - pm["gsc"].get("impressions", 0)
+            )
+            deltas["gsc_clicks_delta"] = (
+                compact_metrics["gsc"]["clicks"] - pm["gsc"].get("clicks", 0)
+            )
+
+    summary = (
+        f"CF hit {compact_metrics.get('cloudflare', {}).get('apex_cache_hit_pct', 'n/a')}% | "
+        f"GSC {compact_metrics.get('gsc', {}).get('impressions', 'n/a')} imp / "
+        f"{compact_metrics.get('gsc', {}).get('clicks', 'n/a')} clicks | "
+        f"GA4 {compact_metrics.get('ga4', {}).get('sessions', 'pending')} sessions"
+    )
+
+    snapshot_id = None
+    if save_snapshot:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        conn = _get_conn()
+        try:
+            cur = conn.execute(
+                "INSERT INTO seo_perf_snapshots (created_at, summary, metrics_json, insights_json) "
+                "VALUES (?, ?, ?, ?)",
+                (now_iso, summary, json.dumps(compact_metrics), json.dumps(insights)),
+            )
+            snapshot_id = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+
+    return {
+        "ok": True,
+        "snapshot_id": snapshot_id,
+        "summary": summary,
+        "metrics": compact_metrics,
+        "deltas_vs_previous": deltas,
+        "insights": insights,
+        "striking_distance_queries": striking_distance[:10],
+        "low_ctr_pages": low_ctr_pages[:10],
+        "latest_audit_summary": audit.get("summary") if audit else None,
+        "pending_recommendations_count": len(pending_recs.get("recommendations") or []),
+        "cloudflare": cf,
+        "gsc_status": {"ok": gsc_queries.get("ok"), "error": gsc_queries.get("error")},
+        "ga4_status": {"ok": ga4.get("ok"), "error": ga4.get("error"), "setup_steps": ga4.get("setup_steps")},
+    }
+
+
 def get_gemini_web_instruction() -> Dict[str, Any]:
     folder_id = social_gbp_drive.GBP_ROOT_FOLDER_ID
     folder_name = social_gbp_drive.GBP_ROOT_FOLDER_NAME
@@ -684,6 +1114,50 @@ SEO_TOOL_DEFINITIONS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "seo_cf_analytics",
+            "description": "Read-only Cloudflare Edge Analytics for lokeshchanana.com: daily zone cache hit trend, apex cache/404/504/5xx breakdown, Worker lokeshchanana-site health/CPU/free-tier usage, and anomaly flags.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "days": {"type": "integer", "description": "Days of daily zone trend (default 14, max 30)."},
+                    "hours": {"type": "integer", "description": "Hours for apex & Worker breakdown (default 24, max 168)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "seo_ga4_query",
+            "description": "Read-only Google Analytics 4 Data API query for lokeshchanana.com: sessions, active users, engaged sessions, engagement rate, top landing pages, and GBP UTM attribution.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "days": {"type": "integer", "description": "Lookback days (default 28)."},
+                    "row_limit": {"type": "integer", "description": "Max rows per table (default 25)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "seo_compare_performance",
+            "description": "Unified cross-channel SEO performance comparison combining Cloudflare Edge Analytics, Google Search Console, GA4, and latest local website audit. Identifies striking-distance queries, low-CTR pages, edge 404/5xx anomalies, and saves a historical snapshot.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "gsc_days": {"type": "integer", "description": "GSC/GA4 lookback days (default 28)."},
+                    "cf_days": {"type": "integer", "description": "Cloudflare daily trend days (default 14)."},
+                    "cf_hours": {"type": "integer", "description": "Cloudflare apex/Worker window hours (default 24)."},
+                    "save_snapshot": {"type": "boolean", "description": "Save snapshot to seo_perf_snapshots (default true)."},
+                },
+            },
+        },
+    },
 ]
 
 
@@ -728,4 +1202,21 @@ async def execute_seo_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         )
     if name == "seo_crawl_site_links":
         return await crawl_site_links(base_url=str(args.get("base_url") or SITE_URL))
+    if name == "seo_cf_analytics":
+        return await cloudflare_analytics.get_cloudflare_performance_summary(
+            days=int(args.get("days") or 14),
+            hours=int(args.get("hours") or 24),
+        )
+    if name == "seo_ga4_query":
+        return await query_ga4_report(
+            days=int(args.get("days") or 28),
+            row_limit=int(args.get("row_limit") or 25),
+        )
+    if name == "seo_compare_performance":
+        return await compare_seo_performance(
+            gsc_days=int(args.get("gsc_days") or 28),
+            cf_days=int(args.get("cf_days") or 14),
+            cf_hours=int(args.get("cf_hours") or 24),
+            save_snapshot=bool(args.get("save_snapshot", True)),
+        )
     return {"ok": False, "error": f"Unknown SEO tool: {name}"}

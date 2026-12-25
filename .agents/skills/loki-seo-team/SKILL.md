@@ -14,10 +14,11 @@ description: >-
 ## 1. Team Roster & Responsibilities
 1. **Samira Patel (`seo_strategist`) — Technical & On-Page SEO Lead:**
    - Runs weekly automated audits (`seo_audit_website`) of `https://lokeshchanana.com` (`seoRoutes.js`, `cityPagesData.js`, `sitemap.xml`, `robots.txt`, `llms.txt`, JSON-LD schemas, and oversized assets in `public/`).
-   - Queries Google Search Console (`seo_gsc_query`) when authorized to identify positions 8–20 ("striking distance") keywords, low-CTR titles, and indexation gaps.
+   - Queries Google Search Console (`seo_gsc_query`), Google Analytics 4 (`seo_ga4_query`), and read-only Cloudflare Edge Analytics (`seo_cf_analytics`) via `seo_compare_performance` to correlate cache hit ratio, `404`/`504`/`5xx` anomalies, Worker health, striking-distance queries (pos 8–25), low-CTR pages, and landing-page engagement.
    - Stages all website code/content recommendations in `PENDING_APPROVAL` (`seo_list_recommendations`). Any website change MUST be staged on `dev.lokeshchanana.com` (`real-estate-dev`, port `8089`) first — never modify production (`real-estate`, port `8088`) without explicit owner approval.
 2. **Noah Lindqvist (`gbp_local`) — Drive-Assisted GBP & Local Pack Manager:**
    - Coordinates 2×/week GBP Update bundles (`seo_draft_gbp_update` -> `PENDING_APPROVAL` -> `seo_export_gbp_to_drive`) into Google Drive folder `GBP posts by Agents` (`1OK7ihWuP2moj83K_9w8eW6YKO-6zPdVE`) with UTM-tagged deep links (`?utm_source=gbp&utm_medium=organic`) pointing to matching `/cities/*` or `/buyers` / `/sellers` pages.
+   - Tracks `utm_source=gbp` landing-page engagement and referrals via `seo_ga4_query` and `seo_compare_performance`.
    - Drafts courteous, policy-compliant replies to incoming Google reviews (`seo_draft_review_reply`) for Lokesh to copy-paste.
    - Tracks local citation parity across GBP, Zillow, Realtor.com, Homes.com, OneReal, and Lakhani Team.
 3. **Existing Team Handoffs:**
