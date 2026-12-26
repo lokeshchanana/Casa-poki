@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Sparkles } from 'lucide-react';
+import MortgageRateTrend from './MortgageRateTrend';
 
 export default function MortgageCalculator() {
   const [homePrice, setHomePrice] = useState(850000);
@@ -9,6 +10,23 @@ export default function MortgageCalculator() {
   const [propertyTaxRate, setPropertyTaxRate] = useState(1.1);
   const [annualInsurance, setAnnualInsurance] = useState(1500);
   const [monthlyHoa, setMonthlyHoa] = useState(0);
+  const [rateData, setRateData] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/market_data.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && typeof data.currentRate === 'number') {
+          setRateData(data);
+          setInterestRate(data.currentRate);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const downPaymentAmount = useMemo(() => (homePrice * downPaymentPercent) / 100, [homePrice, downPaymentPercent]);
   const loanAmount = useMemo(() => homePrice - downPaymentAmount, [homePrice, downPaymentAmount]);
@@ -53,6 +71,12 @@ export default function MortgageCalculator() {
             Estimate your complete monthly housing payment including principal, interest, Washington State property taxes, insurance, and HOA dues.
           </p>
         </div>
+
+        {rateData && (
+          <div className="max-w-3xl mx-auto mb-10">
+            <MortgageRateTrend data={rateData} />
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
 

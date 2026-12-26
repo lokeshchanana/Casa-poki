@@ -15,7 +15,8 @@
       "/open-house/*",
       "/reels/*",
       "/instagram_reels.json",
-      "/rezen_track_record.json"
+      "/rezen_track_record.json",
+      "/market_data.json"
     ]
   },
   "r2_buckets": [

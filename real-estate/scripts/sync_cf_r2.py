@@ -97,7 +97,7 @@ def guess_mime(path: Path) -> str:
 
 def collect_targets() -> list[tuple[str, Path]]:
     targets: list[tuple[str, Path]] = []
-    for name in ("instagram_reels.json", "rezen_track_record.json"):
+    for name in ("instagram_reels.json", "rezen_track_record.json", "market_data.json"):
         p = PUBLIC_DIR / name
         if p.is_file():
             targets.append((name, p))

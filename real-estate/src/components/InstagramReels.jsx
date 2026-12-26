@@ -252,7 +252,12 @@ export default function InstagramReels({
       })
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setReels(data.slice(0, 8));
+          const videoReels = data
+            .filter((r) => Boolean(r && r.videoUrl && String(r.videoUrl).trim()))
+            .slice(0, 8);
+          if (videoReels.length > 0) {
+            setReels(videoReels);
+          }
         }
       })
       .catch(() => {

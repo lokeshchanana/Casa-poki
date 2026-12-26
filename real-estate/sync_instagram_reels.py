@@ -229,13 +229,17 @@ def discover_latest_reel_ids(seed_id=DEFAULT_SEED_REEL, limit=MAX_REELS):
     # Also check polaris_ordered_timeline_connection edges in JSON order
     timeline_idx = html_content.find('polaris_ordered_timeline_connection')
     if timeline_idx != -1:
-        chunk = html_content[timeline_idx:timeline_idx + 40000]
+        chunk = html_content[timeline_idx:timeline_idx + 120000]
         ordered = []
         for m in re.finditer(r'"code":"([A-Za-z0-9_-]+)"', chunk):
             rid = m.group(1)
             if rid not in ordered and len(rid) >= 8:
                 ordered.append(rid)
         if ordered:
+            # Merge any extra discovered reel shortcodes after ordered list
+            for rid in found:
+                if rid not in ordered:
+                    ordered.append(rid)
             return ordered[:limit]
 
     return found[:limit]
@@ -274,23 +278,40 @@ def sync_auto():
     existing = load_reels()
     seed_id = existing[0]['id'] if existing else DEFAULT_SEED_REEL
     print(f'Discovering latest reels for @{TARGET_USERNAME} (seed: {seed_id})...')
-    latest_ids = discover_latest_reel_ids(seed_id=seed_id, limit=MAX_REELS)
+    latest_ids = discover_latest_reel_ids(seed_id=seed_id, limit=30)
     if not latest_ids:
         print('Warning: no reels discovered; keeping existing list.')
         return
 
-    print(f'Found {len(latest_ids)} latest reels: {", ".join(latest_ids)}')
+    print(f'Found {len(latest_ids)} candidate posts/reels: {", ".join(latest_ids)}')
     updated = []
+    seen_ids = set()
     for rid in latest_ids:
+        if len(updated) >= MAX_REELS:
+            break
         print(f'Syncing {rid}...')
         try:
             meta = fetch_reel_metadata(rid, download_media=True)
-            if meta.get('author') == TARGET_USERNAME:
-                updated.append(meta)
-            else:
+            if meta.get('author') != TARGET_USERNAME:
                 print(f'Skipping {rid}: author is @{meta.get("author")}')
+                continue
+            if not meta.get('videoUrl'):
+                print(f'Skipping {rid}: static post (no video stream)')
+                continue
+            updated.append(meta)
+            seen_ids.add(rid)
         except Exception as e:
             print(f'Error syncing {rid}: {e}')
+
+    # Backfill with previously cached video reels so carousel stays full
+    if len(updated) < MAX_REELS:
+        for old in existing:
+            oid = old.get('id')
+            if oid and oid not in seen_ids and old.get('videoUrl'):
+                updated.append(old)
+                seen_ids.add(oid)
+                if len(updated) >= MAX_REELS:
+                    break
 
     if updated:
         save_reels(updated)

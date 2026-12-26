@@ -221,7 +221,9 @@ export default {
 
     // R2-backed synced JSON feeds (5-min edge cache, fallback to static asset)
     if (
-      (pathname === '/instagram_reels.json' || pathname === '/rezen_track_record.json') &&
+      (pathname === '/instagram_reels.json' ||
+        pathname === '/rezen_track_record.json' ||
+        pathname === '/market_data.json') &&
       (request.method === 'GET' || request.method === 'HEAD')
     ) {
       const key = pathname.replace(/^\/+/, '');
