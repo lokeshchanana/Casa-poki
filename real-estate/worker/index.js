@@ -216,7 +216,15 @@ export default {
         'public, max-age=604800, immutable'
       );
       if (r2Resp) return r2Resp;
-      return withSecurityHeaders(new Response('Not found', { status: 404 }));
+      return withSecurityHeaders(
+        new Response('Not found', {
+          status: 404,
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'public, max-age=3600',
+          },
+        })
+      );
     }
 
     // R2-backed synced JSON feeds (5-min edge cache, fallback to static asset)

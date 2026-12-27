@@ -279,9 +279,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/markets/north-sound': {
-    title: 'North Sound Lots & Snohomish County Real Estate | Bothell & Lynnwood',
+    title: 'North Sound Investment Property & Lots | Snohomish WA',
     description:
-      'Find North Sound residential lots, infill parcels & investment properties in Snohomish County (Lynnwood, Bothell, Everett & Marysville) — Broker Lokesh Chanana.',
+      'Explore North Sound investment properties, lots & infill homes in Snohomish County (Lynnwood, Bothell, Everett & Marysville) with Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/markets/north-sound',
     ogImage: 'https://lokeshchanana.com/hero_north.jpg',
     breadcrumbs: [
@@ -405,9 +405,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/redmond': {
-    title: 'Redmond, WA Real Estate Broker | Lokesh Chanana',
+    title: 'Real Estate Agent in Redmond, WA | Lokesh Chanana',
     description:
-      'Redmond, WA real estate specialist for Education Hill, Overlake, Redmond Ridge & Downtown Redmond tech relocations — Broker Lokesh "Loki" Chanana.',
+      'Data-driven real estate agent in Redmond, WA for Education Hill, Overlake, Downtown & Redmond Ridge homes and tech relocations — Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/cities/redmond',
     ogImage: 'https://lokeshchanana.com/hero_eastside.jpg',
     breadcrumbs: [
@@ -448,9 +448,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/renton': {
-    title: 'Renton, WA Real Estate Agent | Lokesh "Loki" Chanana',
+    title: 'Renton, WA Real Estate Agent | Renton Realtor Loki',
     description:
-      'Renton, WA real estate guide for Renton Highlands, Kennydale, Fairwood & Talbot Hill: pricing, CMA valuations, and home buying with Loki Chanana.',
+      'Data-driven Renton, WA real estate agent & Realtor for Renton Highlands, Kennydale, Fairwood & Talbot Hill homes and pricing — Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/cities/renton',
     ogImage: 'https://lokeshchanana.com/hero_south.jpg',
     breadcrumbs: [
