@@ -889,7 +889,26 @@ async def scan_and_ingest_email_bills(
                             pl = part.get_payload(decode=True)
                             if pl:
                                 raw_pdf_bytes = pl
-                                attachments_text += extract_pdf_and_ocr(pl, fname or "attachment.pdf") + "\n"
+                                pdf_txt = extract_pdf_and_ocr(pl, fname or "attachment.pdf")
+                                if len(pdf_txt.strip()) < 40:
+                                    try:
+                                        from multimodal import extract_with_markitdown
+                                        md_txt = extract_with_markitdown(pl, fname or "attachment.pdf")
+                                        if md_txt:
+                                            pdf_txt = md_txt
+                                    except Exception:
+                                        pass
+                                attachments_text += pdf_txt + "\n"
+                        elif fname.endswith((".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".csv")):
+                            pl = part.get_payload(decode=True)
+                            if pl:
+                                try:
+                                    from multimodal import extract_with_markitdown
+                                    md_res = extract_with_markitdown(pl, fname)
+                                    if md_res:
+                                        attachments_text += f"\n[Attachment: {fname}]\n{md_res}\n"
+                                except Exception:
+                                    pass
                         elif ctype.startswith("image/") or fname.endswith((".png", ".jpg", ".jpeg", ".webp")):
                             pl = part.get_payload(decode=True)
                             if pl:
