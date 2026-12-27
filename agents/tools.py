@@ -8,7 +8,6 @@ from datetime import datetime, date
 from typing import Any, Dict, List, Optional
 import httpx
 
-from n8n_catalog import N8N_BASE_URL, get_n8n_workflows
 import vector_memory
 from bigcapital_tools import bigcapital_client
 import state_store
@@ -18,9 +17,6 @@ logger = logging.getLogger("agent_tools")
 # Twenty CRM Direct Integration Config
 TWENTY_BASE_URL = os.environ.get("TWENTY_BASE_URL", "http://192.168.1.240:8085")
 TWENTY_API_KEY = os.environ.get("TWENTY_API_KEY", "")
-
-# Fallback n8n gateway if needed
-N8N_CRM_GATEWAY_URL = f"{N8N_BASE_URL}/webhook/relaticle-crm-action"
 
 # Brevo API & Post-Close Automation Config
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
@@ -2358,37 +2354,14 @@ async def _direct_process_post_close_drips(args: Dict[str, Any]) -> Dict[str, An
 
 async def _execute_mailman_inbox(args: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Silas Drake connects to lokesh@lokeshchanana.com via n8n webhook or direct IMAP,
+    Silas Drake connects to lokesh@lokeshchanana.com via direct IMAP,
     fetching unread emails for Marcus Vance to route.
     """
     limit = args.get("limit") or 5
     filter_kw = args.get("filter_keyword")
     target_account = "lokesh@lokeshchanana.com"
 
-    # 1. Try n8n Mailman triage webhook
-    n8n_url = f"{N8N_BASE_URL}/webhook/mailman-inbox-triage"
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(
-                n8n_url,
-                json={"account": target_account, "limit": limit, "filter": filter_kw or ""},
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                emails = data.get("emails", [])
-                return {
-                    "ok": True,
-                    "tool": "mailman_read_inbox",
-                    "account": target_account,
-                    "status": "LIVE_FETCH",
-                    "source": "n8n_gateway",
-                    "emails": emails,
-                    "total_found": len(emails),
-                }
-    except Exception as e:
-        logger.debug(f"n8n mailman webhook not reachable: {e}")
-
-    # 2. Try direct IMAP if App Password is set in environment
+    # Try direct IMAP if App Password is set in environment
     imap_user = os.environ.get("MAIL_IMAP_USER", target_account)
     imap_pass = os.environ.get("MAIL_IMAP_PASSWORD", "")
     if imap_pass:
@@ -2505,25 +2478,9 @@ async def _execute_mailman_inbox(args: Dict[str, Any]) -> Dict[str, Any]:
 
 async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Executes a typed tool call against Casa-poki services with Direct Twenty CRM
-    calls first, falling back to n8n if Twenty is temporarily offline.
+    Executes a typed tool call directly against Casa-poki services.
     """
     start_ts = time.time()
-
-    if name == "inspect_n8n_workflows":
-        wfs = get_n8n_workflows()
-        domain = args.get("domain")
-        if domain:
-            wfs = [w for w in wfs if w.get("domain") == domain]
-        active = [w for w in wfs if w.get("active")]
-        inactive = [w for w in wfs if not w.get("active")]
-        return {
-            "ok": True,
-            "tool": name,
-            "active_workflows": [{"id": w["id"], "name": w["name"], "domain": w.get("domain")} for w in active],
-            "inactive_workflows": [{"id": w["id"], "name": w["name"], "domain": w.get("domain")} for w in inactive],
-            "duration_ms": int((time.time() - start_ts) * 1000),
-        }
 
     if name == "store_memory":
         agent_id = args.get("agent_id") or "system"
@@ -3009,13 +2966,6 @@ def format_tool_result(tool_name: str, result: Dict[str, Any], args: Dict[str, A
         lines = [f"### Twenty CRM Opportunities (`{len(opps)}` total)\n"]
         for o in opps[:15]:
             lines.append(f"- **{o.get('name')}** — Stage: **{o.get('stage') or 'N/A'}**")
-        return "\n".join(lines)
-
-    if tool_name == "inspect_n8n_workflows":
-        active = result.get("active_workflows", [])
-        lines = [f"### n8n Active Workflows (`{len(active)}` active)\n"]
-        for w in active:
-            lines.append(f"- **{w['name']}** (`{w['id']}`) [Domain: `{w.get('domain')}`]")
         return "\n".join(lines)
 
     if tool_name == "store_memory":

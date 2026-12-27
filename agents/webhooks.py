@@ -491,7 +491,7 @@ async def handle_website_contact(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 async def handle_bill_intake(payload: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Inbound webhook for automated bill ingestion (e.g. from n8n email parsers or invoices).
+    Inbound webhook for automated bill ingestion (e.g. from email parsers or invoices).
     Delegates directly to Fiona Banks to record into Bigcapital.
     """
     flow_id = f"flow_bill_{int(time.time()*1000)}"

@@ -24,6 +24,6 @@
     - **Email:** `lokeshchanana@gmail.com`
     - **Phone:** `8018601052` (or `+18018601052`)
 - **Mandatory Immediate Cleanup:**
-  - Whenever an automated test or verification step inserts or updates a record into Twenty CRM (or database, n8n, or external service), **immediately delete the test record** once the test is finished.
+  - Whenever an automated test or verification step inserts or updates a record into Twenty CRM (or database, or external service), **immediately delete the test record** once the test is finished.
   - Never leave test or dummy records in the live CRM or database.
 

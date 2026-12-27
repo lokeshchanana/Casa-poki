@@ -1,6 +1,6 @@
 """
 Twenty CRM <-> Brevo Contact Sync & Compliance Handler
-Migrated from n8n workflow 'twentyBrevoSyncWf01'.
+Native Agent Hub Twenty CRM <-> Brevo sync.
 """
 
 import logging

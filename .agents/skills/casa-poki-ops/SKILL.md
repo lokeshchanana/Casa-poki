@@ -29,9 +29,9 @@ Follow these procedures alongside the rules in [AGENTS.md](../../../AGENTS.md).
 
 ## 2. Live Service Testing & Cleanup
 
-- All services (Twenty CRM, n8n, Relaticle, Check-in, Webhooks, Real Estate) are **live**.
+- All services (Twenty CRM, Check-in, Webhooks, Real Estate, Agent Hub) are **live**.
 - Only use the verified owner contact details for any email/SMS test (`lokeshchanana@gmail.com`, `8018601052` / `+18018601052`).
-- **Immediately delete** any test records created in Twenty CRM, Postgres, or n8n after verification completes.
+- **Immediately delete** any test records created in Twenty CRM or Postgres after verification completes.
 
 ## 3. Pre-Commit Hygiene & DR Verification
 
@@ -52,5 +52,5 @@ Before committing or pushing to `origin`:
 ## 4. Service & Tank Inventory
 
 - **Repo services**: `adguard`, `agents`, `ai`, `bigcapital`, `checkin`, `cloudflared`, `habridge`, `mic-bridge`, `monitor`, `music-assistant`, `nginx`, `ollama`, `postgres-db`, `real-estate`, `relaticle`, `twenty`
-- **Tank datasets (`/tank/`)**: `adguard`, `agents`, `antigravity-backup`, `bigcapital`, `cloudflared`, `habridge`, `mic-bridge`, `monitor`, `music-assistant`, `n8n` (retired/archived), `npm`, `ollama`, `postgres-db`, `re_office_data`, `relaticle`, `twenty`
+- **Tank datasets (`/tank/`)**: `adguard`, `agents`, `antigravity-backup`, `bigcapital`, `cloudflared`, `habridge`, `mic-bridge`, `monitor`, `music-assistant`, `npm`, `ollama`, `postgres-db`, `re_office_data`, `relaticle`, `twenty`
 - **Uptime Kuma Synchronization**: After any service addition, retirement, or port/URL change, update `scripts/sync-uptime-kuma.py` and execute `sudo python3 scripts/sync-uptime-kuma.py` to keep Uptime Kuma in sync.

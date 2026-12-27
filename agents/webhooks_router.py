@@ -1,6 +1,6 @@
 """
 Native Webhook & Google OAuth Router for agent-hub.
-Replaces n8n workflows:
+Native Agent Hub webhooks replacing legacy automation workflows:
   - wGB3XfRGWgbbvOGP (Open House Sign-In -> CRM Intake)
   - websiteContactWf01 (Website Contact Form -> CRM Intake)
   - twentyBrevoSyncWf01 (Twenty CRM <-> Brevo Sync & Compliance)
@@ -703,7 +703,7 @@ async def brevo_event_webhook(request: Request) -> Dict[str, Any]:
 
 
 # =============================================================================
-# Standalone Google Drive OAuth2 Token Management (Replaces n8n credential store)
+# Standalone Google Drive OAuth2 Token Management
 # =============================================================================
 
 @router.get("/api/oauth/google/status")

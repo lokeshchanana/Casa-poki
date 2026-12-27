@@ -1,14 +1,14 @@
 # Global Casa-poki & Antigravity Operational Guidelines
 
 ## 1. Mandatory Live Service Testing & Communication Safety (CRITICAL)
-- **All production services (CRM, n8n, Relaticle, Check-in, Webhooks, Real Estate) are LIVE.**
+- **All production services (CRM, Check-in, Webhooks, Real Estate, Agent Hub) are LIVE.**
 - **Zero Stray Communications:**
   - **NEVER** use randomly generated, placeholder, or fake emails or phone numbers (e.g., `@example.com`, `555-xxxx`, random digits). They can result in real outgoing emails or SMS messages.
   - If any test involves sending, drafting, testing, or syncing an email or SMS, **ONLY** use the owner's verified contact details:
     - **Email:** `lokeshchanana@gmail.com`
     - **Phone:** `8018601052` (or `+18018601052`)
 - **Mandatory Immediate Cleanup:**
-  - Whenever an automated test or verification step inserts or updates a record into Twenty CRM (or database, n8n, or external service), **immediately delete the test record** once the test is finished.
+  - Whenever an automated test or verification step inserts or updates a record into Twenty CRM (or database, or external service), **immediately delete the test record** once the test is finished.
   - Never leave test or dummy records in the live CRM or database.
 
 ## 2. Real Estate Website Deployment Workflow

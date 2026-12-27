@@ -45,7 +45,6 @@ flowchart TB
             TwentyCRM["Twenty CRM<br/>(Server & Worker)"]
             RelaticleCRM["Relaticle CRM<br/>(Core App & Horizon Worker)"]
             Bigcapital["Bigcapital<br/>(Core Accounting & Finances)"]
-            N8N["n8n Automation Engine<br/>(Workflows & Webhooks)"]
             AgentHub["Agent Hub<br/>(Autonomous Multi-Agent System)"]
         end
 
@@ -107,7 +106,6 @@ Casa-poki enforces total physical separation between application code, applicati
   | `tank/adguard` | AdGuard Home DNS configuration, query filters, and upstream records |
   | `tank/habridge` | HA-Bridge smart home virtual devices and configuration |
   | `tank/monitor` | Uptime Kuma and Beszel metric stores and monitoring history |
-  | `tank/n8n` | n8n workflow execution database, custom nodes, and file storage |
   | `tank/npm` | Nginx reverse proxy configuration and automated SSL certificates |
   | `tank/postgres-db` | PostgreSQL 17 relational database files |
   | `tank/re_office_data`| Office 365 synchronization state and cached tokens |
@@ -170,8 +168,6 @@ Casa-poki relies on native, block-level ZFS replication to a dedicated secondary
   - Dedicated PostgreSQL 17 Alpine instance providing relational database services for CRM workloads.
 
 ### Automation & AI Stack
-- **`ai/n8n`** (`ai/n8n/`):
-  - Advanced node-based workflow automation engine connecting CRM instances, marketing platforms, and AI APIs.
 - **`agents`** (`agents/`):
   - Autonomous Multi-Agent Hub (`agent-hub:8094`) featuring 13 specialist personas including the **Social Media Team v3 Wing** (Devon Brooks prioritized WA/King/Pierce/Thurston/Snohomish RSS Content Gatherer, Team Editorial Council for IG vs. X & Text vs. Visual routing, Maya Reyes source-cited copywriter, Audrey Chen hard Fact-Verification & Anti-Slop Critic Gate, Nadia Kapoor 12-pose 2D flat-vector avatar & Loki/Poki Google Photos album curator, Leo Bennett non-monotonous bespoke Chromium HTML/SVG & AI-image studio, and Priya Nair smart cadence ops & GBP Google Drive exporter).
   - Equipped with embedded `sqlite-vec` vector memory, episodic `social_feedback_memory`, prioritized vetted WA RSS feed registry (`social_rss_feeds` & `social_rss_items`), Playwright/Chromium bespoke visual rendering, and v3 systemd timers (`social-rss-gather.timer` 2× daily at 08:00 & 15:30 PT & `social-ig-cadence-check.timer` Tue/Fri 11:00 AM PT).
@@ -216,7 +212,6 @@ Casa-poki relies on native, block-level ZFS replication to a dedicated secondary
 | **4007** | `postiz` | Social Media Scheduler & Analytics | Cloudflare Tunnel / `postiz.lokeshchanana.com` |
 | **3030 / 8053** | `adguardhome` | AdGuard Web Interface | Local LAN Only |
 | **5432** | `postgres` | Relational Database | Internal Docker Network |
-| **5678** | `n8n` | Workflow Automation | Cloudflare Tunnel / Automation Subdomain |
 | **8085** | `twenty-server` | Twenty CRM Server | Cloudflare Tunnel / CRM Subdomain |
 | **8088** | `real-estate` | Production Web Platform | Cloudflare Tunnel / Main Domain |
 | **8089** | `real-estate-dev` | Staging Web Platform | Cloudflare Tunnel / Dev Subdomain |
@@ -279,7 +274,7 @@ sudo ./scripts/restore-casa-poki.sh
 All agents, scripts, and administrators working on Casa-poki must strictly follow these rules:
 
 1. **Zero Stray Communications**:
-   - All production services (CRM, n8n, Relaticle, Check-in, Webhooks, Real Estate) are LIVE.
+   - All production services (CRM, Check-in, Webhooks, Real Estate, Agent Hub) are LIVE.
    - Never use fake or random emails or phone numbers. Any automated test requiring outbound messaging must strictly use verified owner contact details configured in the secure environment.
    - Test or dummy records created during automated verification must be deleted immediately after testing.
 2. **Dev-Before-Production Promotion**:

@@ -58,13 +58,5 @@ with open('public/loki.vcf', 'wb') as f:
 with open('public/Lokesh_Chanana.vcf', 'wb') as f:
     f.write(vcf_content.encode('utf-8'))
 
-# Also update /tank/n8n/loki.vcf if it exists
-try:
-    with open('/tank/n8n/loki.vcf', 'wb') as f:
-        f.write(vcf_content.encode('utf-8'))
-    print("Synced to /tank/n8n/loki.vcf")
-except Exception as e:
-    print("Notice on /tank/n8n/loki.vcf:", e)
-
 print("Generated public/loki.vcf and public/Lokesh_Chanana.vcf successfully!")
 print("File size:", len(vcf_content), "bytes")

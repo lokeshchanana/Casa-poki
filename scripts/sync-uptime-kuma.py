@@ -4,7 +4,7 @@ Declarative Uptime Kuma Monitor Sync for Casa-poki.
 
 Keeps /tank/monitor/uptime-kuma/kuma.db synchronized with the active services
 in the homelab:
-  - Retires/removes monitors no longer in DESIRED_MONITORS (e.g., retired n8n).
+  - Retires/removes monitors no longer in DESIRED_MONITORS.
   - Adds or updates all monitors in DESIRED_MONITORS.
   - Links every monitor to Notification #1 ("Agent Hub Infra Guardian").
   - Restarts the uptime-kuma container if any DB changes were applied.
@@ -21,7 +21,6 @@ KUMA_DB_PATH = os.environ.get("KUMA_DB_PATH", "/tank/monitor/uptime-kuma/kuma.db
 DEFAULT_NOTIFICATION_ID = 1
 
 RETIRED_MONITOR_NAMES = [
-    "n8n Automation Engine",
     "Local AI Inference (Ollama)",
 ]
 

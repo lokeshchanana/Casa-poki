@@ -12,7 +12,6 @@ from infra_tools import (
     list_docker_containers,
     restart_container,
 )
-from n8n_catalog import get_n8n_workflows
 from state_store import (
     add_lesson,
     cancel_post_close_drip,
@@ -217,10 +216,8 @@ def health() -> dict:
 @app.get("/api/manager/dashboard")
 def dashboard() -> dict:
     summary = get_system_summary()
-    workflows = get_n8n_workflows()
     return {
         "model": DEFAULT_MODEL,
-        "workflows": workflows,
         **summary,
     }
 

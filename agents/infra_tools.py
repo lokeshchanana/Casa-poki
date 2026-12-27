@@ -20,7 +20,6 @@ DOCKER_SOCK_PATH = "/var/run/docker.sock"
 # Safety map of monitors to docker containers
 MONITOR_TO_CONTAINER_MAP = {
     "twenty crm": "twenty-server",
-    "n8n automation engine": "n8n",
     "open house check-in app": "checkin-app",
     "real estate website (dev)": "real-estate-dev",
     "real estate website (prod)": "real-estate",

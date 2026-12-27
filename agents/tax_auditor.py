@@ -43,8 +43,6 @@ GDRIVE_PROOF_ARCHIVE_FOLDER_ID = os.environ.get(
     "GDRIVE_PROOF_ARCHIVE_FOLDER_ID", "1x3OD-FQAHWMyQnXEGal6WLj8-cHKFtYo"
 )
 TAX_VAULT_DIR = os.environ.get("TAX_VAULT_DIR", "/tank/bigcapital/tax_vault")
-N8N_DB_PATH = os.environ.get("N8N_DB_PATH", "/tank/n8n/database.sqlite")
-N8N_CONFIG_PATH = "/tank/n8n/config"
 AGY_PATH = os.environ.get("AGY_PATH", "/usr/local/bin/agy")
 
 
@@ -58,8 +56,8 @@ GOOGLE_OAUTH_PATH = os.environ.get("GOOGLE_OAUTH_PATH", "/tank/agents/google_oau
 
 def _get_gdrive_access_token() -> Optional[str]:
     """
-    Obtains a valid Google Drive OAuth2 access token from environment,
-    /tank/agents/google_oauth.json, or n8n's legacy SQLite store.
+    Obtains a valid Google Drive OAuth2 access token from environment
+    or /tank/agents/google_oauth.json.
     """
     env_token = os.environ.get("GDRIVE_ACCESS_TOKEN", "").strip()
     if env_token:
@@ -86,50 +84,7 @@ def _get_gdrive_access_token() -> Optional[str]:
         except Exception:
             pass
 
-    try:
-        if not os.path.exists(N8N_CONFIG_PATH) or not os.path.exists(N8N_DB_PATH):
-            return None
-        cfg = json.load(open(N8N_CONFIG_PATH))
-        key = cfg.get("encryptionKey")
-        if not key:
-            return None
-
-        conn = sqlite3.connect(N8N_DB_PATH)
-        cur = conn.cursor()
-        cur.execute("SELECT data FROM credentials_entity WHERE id='PVRaEmYtHs1CwEDo'")
-        row = cur.fetchone()
-        conn.close()
-        if not row:
-            return None
-
-        p = subprocess.run(
-            ["openssl", "enc", "-d", "-aes-256-cbc", "-md", "md5", "-base64", "-A", "-k", key],
-            input=row[0],
-            text=True,
-            capture_output=True,
-            timeout=5,
-        )
-        if p.returncode != 0:
-            return None
-        d = json.loads(p.stdout)
-        rt = (d.get("oauthTokenData") or {}).get("refresh_token")
-        cl = (d.get("clientId") or "").strip()
-        cs = (d.get("clientSecret") or "").strip()
-        if not (rt and cl and cs):
-            return None
-
-        form = urllib.parse.urlencode({
-            "client_id": cl,
-            "client_secret": cs,
-            "refresh_token": rt,
-            "grant_type": "refresh_token",
-        }).encode()
-        req = urllib.request.Request("https://oauth2.googleapis.com/token", data=form)
-        with urllib.request.urlopen(req, timeout=8) as r:
-            resp = json.loads(r.read().decode())
-            return resp.get("access_token")
-    except Exception:
-        return None
+    return None
 
 
 def upload_file_to_gdrive_folder(
