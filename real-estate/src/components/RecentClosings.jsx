@@ -139,6 +139,7 @@ export default function RecentClosings() {
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-serif font-bold text-charcoal dark:text-silver leading-tight">
               Recent Closings
             </h2>
+            <div className="section-rule w-24 bg-charcoal dark:bg-silver mt-4" />
           </div>
           <div ref={badgeRef} className="flex flex-col items-start md:items-end gap-3 max-w-sm">
             {trackRecord && trackRecord.closedCount > 0 && (
@@ -163,15 +164,17 @@ export default function RecentClosings() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {RECENT_CLOSINGS.map((deal, idx) => (
             <Reveal key={deal.id} delay={idx * 120}>
-              <article className="group h-full bg-white dark:bg-charcoal-dark border border-silver/30 dark:border-silver/20 border-l-4 border-l-charcoal dark:border-l-silver overflow-hidden flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
+              <article className="group h-full bg-white dark:bg-charcoal-dark border border-silver/30 dark:border-silver/20 border-l-4 border-l-charcoal dark:border-l-silver overflow-hidden flex flex-col transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl">
                 <div className="h-64 w-full overflow-hidden relative">
-                  <img
-                    src={deal.image}
-                    alt={deal.imageAlt}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
+                  <div className="media-stage w-full h-full">
+                    <img
+                      src={deal.image}
+                      alt={deal.imageAlt}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                  </div>
                   <div className="absolute top-4 left-4 bg-charcoal/90 dark:bg-charcoal-dark/90 backdrop-blur-sm px-3 py-1.5 border border-silver/20">
                     <span className="text-[10px] font-bold uppercase tracking-widest text-ivory">
                       {deal.badge}

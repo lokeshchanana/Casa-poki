@@ -3,17 +3,27 @@ import { ArrowDownRight, Calendar } from 'lucide-react';
 
 export default function Hero() {
   const bgRef = useRef(null);
+  const contentRef = useRef(null);
 
   useEffect(() => {
-    const el = bgRef.current;
-    if (!el) return;
+    const bgEl = bgRef.current;
+    const contentEl = contentRef.current;
+    if (!bgEl) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
     let ticking = false;
     const update = () => {
       const y = window.scrollY || 0;
-      const shift = Math.min(90, y * 0.22);
-      el.style.transform = `translate3d(0, ${shift}px, 0) scale(1.08)`;
+      const shift = Math.min(130, y * 0.32);
+      const scale = 1.08 + Math.min(0.08, y * 0.00018);
+      bgEl.style.transform = `translate3d(0, ${shift}px, 0) scale(${scale})`;
+
+      if (contentEl) {
+        const textShift = Math.min(54, y * 0.14);
+        const opacity = Math.max(0.25, 1 - y / 560);
+        contentEl.style.transform = `translate3d(0, -${textShift}px, 0)`;
+        contentEl.style.opacity = String(opacity);
+      }
       ticking = false;
     };
 
@@ -46,7 +56,10 @@ export default function Hero() {
       </div>
 
       {/* Main Hero Content */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-28 lg:pt-32 lg:pb-40 relative z-10 text-center">
+      <div
+        ref={contentRef}
+        className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-28 lg:pt-32 lg:pb-40 relative z-10 text-center will-change-transform"
+      >
         <span className="hero-enter inline-block py-1 px-3 rounded border border-charcoal/20 dark:border-silver/20 bg-ivory/70 dark:bg-charcoal/70 backdrop-blur-sm text-[10px] uppercase tracking-[0.2em] font-semibold text-charcoal-light dark:text-silver-dark mb-6">
           Greater Seattle Specialists
         </span>

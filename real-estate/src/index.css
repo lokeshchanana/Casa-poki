@@ -109,16 +109,16 @@ dialog::backdrop {
 /* Scroll-triggered reveal (toggled by Reveal component / IntersectionObserver) */
 .reveal-item {
   opacity: 0;
-  transform: translate3d(0, 22px, 0);
+  transform: translate3d(0, 34px, 0) scale(0.985);
   transition:
-    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: opacity, transform;
 }
 
 .reveal-item.is-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 /* Smooth animated card entrance when filtering/sorting */
@@ -133,17 +133,151 @@ dialog::backdrop {
   will-change: transform;
 }
 
+/* Native cross-document View Transitions (progressive enhancement) */
+@view-transition {
+  navigation: auto;
+}
+
+@keyframes pageTransitionIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.page-transition-in {
+  animation: pageTransitionIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes routeSweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.9;
+  }
+  65% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+.route-sweep {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: currentColor;
+  transform-origin: 0% 50%;
+  animation: routeSweep 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  pointer-events: none;
+  z-index: 60;
+}
+
+/* Staged media entrance: architectural curtain reveal + settle */
+.media-stage {
+  clip-path: inset(8% 0% 0% 0%);
+  transform: scale(1.08);
+  transition:
+    clip-path 0.95s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1.05s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, clip-path;
+}
+
+.reveal-item.is-visible .media-stage {
+  clip-path: inset(0% 0% 0% 0%);
+  transform: scale(1);
+}
+
+/* Section hairline divider draw */
+.section-rule {
+  height: 1px;
+  transform-origin: 0% 50%;
+  transform: scaleX(0);
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1) 120ms;
+}
+
+.reveal-item.is-visible .section-rule {
+  transform: scaleX(1);
+}
+
+/* Subtle breathing halo on Reel play button */
+@keyframes playPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+.reel-play-pulse::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  border: 1px solid rgba(192, 192, 192, 0.7);
+  animation: playPulse 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+/* Cinema lightbox modal entrance */
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalPanelIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+dialog[open]::backdrop {
+  animation: modalBackdropIn 0.28s ease-out both;
+}
+
+dialog[open] .reel-modal-panel {
+  animation: modalPanelIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-enter,
-  .filter-card-in {
+  .filter-card-in,
+  .page-transition-in,
+  .route-sweep,
+  .reel-play-pulse::before,
+  dialog[open]::backdrop,
+  dialog[open] .reel-modal-panel {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
   }
 
-  .reveal-item {
+  .route-sweep {
+    display: none !important;
+  }
+
+  .reveal-item,
+  .media-stage,
+  .section-rule {
     opacity: 1 !important;
     transform: none !important;
+    clip-path: none !important;
     transition: none !important;
   }
 }

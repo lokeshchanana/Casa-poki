@@ -11,6 +11,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { InstagramIcon } from './SocialLinks';
+import Reveal from './Reveal';
 
 const FALLBACK_REELS = [
   {
@@ -128,33 +129,35 @@ function ReelCard({ reel, onOpen }) {
         }
       }}
       aria-label={`Play property tour: ${reel.title} in ${reel.location}`}
-      className="group relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-charcoal-dark border border-silver/30 dark:border-silver/20 hover:border-charcoal dark:hover:border-silver shadow-lg hover:shadow-2xl transition-all duration-300 cursor-pointer select-none"
+      className="group relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-charcoal-dark border border-silver/30 dark:border-silver/20 hover:border-charcoal dark:hover:border-silver shadow-lg hover:shadow-2xl hover:-translate-y-1.5 transition-all duration-300 cursor-pointer select-none"
     >
       {/* Media Layer */}
-      {!videoFailed && reel.videoUrl ? (
-        <video
-          ref={videoRef}
-          src={reel.videoUrl}
-          poster={reel.thumbnailUrl}
-          width={360}
-          height={640}
-          loading="lazy"
-          muted={isMuted}
-          loop
-          playsInline
-          preload="metadata"
-          onError={() => setVideoFailed(true)}
-          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-        />
-      ) : (
-        <img
-          src={reel.thumbnailUrl}
-          alt={`${reel.title} — ${reel.location}`}
-          loading="lazy"
-          decoding="async"
-          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-        />
-      )}
+      <div className="media-stage w-full h-full">
+        {!videoFailed && reel.videoUrl ? (
+          <video
+            ref={videoRef}
+            src={reel.videoUrl}
+            poster={reel.thumbnailUrl}
+            width={360}
+            height={640}
+            loading="lazy"
+            muted={isMuted}
+            loop
+            playsInline
+            preload="metadata"
+            onError={() => setVideoFailed(true)}
+            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+          />
+        ) : (
+          <img
+            src={reel.thumbnailUrl}
+            alt={`${reel.title} — ${reel.location}`}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+          />
+        )}
+      </div>
 
       {/* Subtle Top Vignette for Badges */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#151C23]/75 via-[#151C23]/25 to-transparent" />
@@ -184,7 +187,7 @@ function ReelCard({ reel, onOpen }) {
           isPlaying ? 'opacity-0' : 'opacity-100'
         }`}
       >
-        <div className="w-12 h-12 rounded-full bg-[#151C23]/65 backdrop-blur-md border border-silver/40 flex items-center justify-center text-ivory group-hover:scale-110 transition-transform duration-300 shadow-xl">
+        <div className="reel-play-pulse relative w-12 h-12 rounded-full bg-[#151C23]/65 backdrop-blur-md border border-silver/40 flex items-center justify-center text-ivory group-hover:scale-110 transition-transform duration-300 shadow-xl">
           <Play className="w-5 h-5 fill-ivory ml-0.5" />
         </div>
       </div>
@@ -346,7 +349,7 @@ export default function InstagramReels({
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-10 gap-6">
+        <Reveal className="flex flex-col lg:flex-row lg:items-end justify-between mb-10 gap-6">
           <div className="space-y-3 max-w-2xl">
             <span className="inline-flex items-center gap-2 bg-white dark:bg-charcoal-dark border border-silver/30 dark:border-silver/20 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-charcoal dark:text-silver">
               <InstagramIcon className="w-3.5 h-3.5" />
@@ -356,6 +359,7 @@ export default function InstagramReels({
             <h2 className="text-3xl sm:text-4xl font-serif font-bold text-charcoal dark:text-silver">
               {title}
             </h2>
+            <div className="section-rule w-20 bg-charcoal dark:bg-silver" />
 
             <p className="text-charcoal-light dark:text-silver-dark text-sm sm:text-base font-sans">
               {subtitle}
@@ -425,7 +429,7 @@ export default function InstagramReels({
               )}
             </div>
           </div>
-        </div>
+        </Reveal>
 
         {/* 9:16 Video Carousel */}
         <div
@@ -442,12 +446,13 @@ export default function InstagramReels({
             }}
           >
             {reels.map((reel, idx) => (
-              <div
+              <Reveal
                 key={reel.id}
+                delay={Math.min(idx * 80, 240)}
                 className="w-full sm:w-[calc(50%-10px)] lg:w-[calc(25%-15px)] shrink-0"
               >
                 <ReelCard reel={reel} onOpen={() => setSelectedIndex(idx)} />
-              </div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -501,7 +506,7 @@ export default function InstagramReels({
         className="m-auto p-0 bg-transparent border-0 max-w-4xl w-[calc(100%-2rem)] max-h-[90vh] backdrop:bg-black/85 backdrop:backdrop-blur-sm open:flex items-center justify-center"
       >
         {activeReel && (
-          <div className="relative w-full bg-charcoal-dark border border-silver/25 rounded-2xl overflow-hidden shadow-2xl grid grid-cols-1 md:grid-cols-12 max-h-[90vh]">
+          <div className="reel-modal-panel relative w-full bg-charcoal-dark border border-silver/25 rounded-2xl overflow-hidden shadow-2xl grid grid-cols-1 md:grid-cols-12 max-h-[90vh]">
             {/* Close Button */}
             <button
               type="button"
