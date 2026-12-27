@@ -298,6 +298,16 @@ export const SEO_ROUTES = {
         question: 'Where can buyers and investors find North Sound lots and infill properties?',
         answer:
           'Lynnwood, Bothell, Everett, and Marysville offer larger residential lots, Light Rail transit-oriented infill parcels, and Snohomish County investment properties with strong long-term appreciation and rental demand.'
+      },
+      {
+        question: 'What types of investment properties are common in Snohomish County?',
+        answer:
+          'Investors commonly evaluate single-family rentals with larger lots, small multifamily duplexes/fourplexes near I-5 corridors, and buildable infill parcels where zoning and utility access support long-term appreciation or ADU additions.'
+      },
+      {
+        question: 'How does Link Light Rail shape North Sound housing demand?',
+        answer:
+          'Sound Transit’s Lynnwood Link Extension connects Snohomish County directly to Northgate, the University District, and Downtown Seattle by rail—improving commute predictability and supporting sustained demand for homes and townhomes near station areas.'
       }
     ]
   },
@@ -316,6 +326,11 @@ export const SEO_ROUTES = {
         question: 'What housing and investment options do Kent, Renton, Auburn, and Tacoma offer?',
         answer:
           'South King County (Kent, Renton, Auburn, Covington, Maple Valley) and Pierce County (Tacoma, Puyallup, Gig Harbor, Lakewood) provide strong value per square foot, convenient access to both Seattle/Eastside tech jobs and Joint Base Lewis-McChord (JBLM), and some of the strongest rental yields in Puget Sound.'
+      },
+      {
+        question: 'How does Sounder commuter rail support South Sound buyers?',
+        answer:
+          'Sound Transit’s Sounder S Line connects Tacoma, Puyallup, Sumner, Auburn, and Kent directly to Downtown Seattle’s King Street Station, offering a traffic-free weekday commute option for residential buyers.'
       }
     ]
   },
@@ -334,6 +349,11 @@ export const SEO_ROUTES = {
         question: 'What attracts buyers to Olympia, Lacey, Tumwater, and Yelm?',
         answer:
           'Thurston County offers recession-resistant stability anchored by the Washington State government in Olympia, master-planned golf and commuter communities in Lacey and Tumwater, and spacious acreage in Yelm at roughly half the price per square foot of core King County.'
+      },
+      {
+        question: 'How far is Thurston County from JBLM, Tacoma, and Seattle?',
+        answer:
+          'Lacey and Olympia sit along I-5 roughly 15–25 minutes south of Joint Base Lewis-McChord (JBLM), 35–45 minutes south of Tacoma, and about 60–75 minutes south of Downtown Seattle depending on traffic.'
       }
     ]
   },
@@ -401,6 +421,11 @@ export const SEO_ROUTES = {
         question: 'Which Seattle neighborhoods have the strongest long-term appreciation and DADU potential?',
         answer:
           'Queen Anne, Ballard, Green Lake, Capitol Hill, Phinney Ridge, and West Seattle combine strong historic single-family demand with progressive DADU/AADU accessory dwelling unit zoning.'
+      },
+      {
+        question: 'What should buyers verify before purchasing a Seattle Craftsman or townhome?',
+        answer:
+          'For older Seattle Craftsman homes, prioritize sewer scope inspections, electrical panel updates, and foundation reviews. For newer townhomes, review builder warranties, roof deck drainage, and parking or transit access along the 1 Line.'
       }
     ]
   },
@@ -420,6 +445,16 @@ export const SEO_ROUTES = {
         question: 'Why are Education Hill and Overlake in Redmond so competitive?',
         answer:
           'Minutes from Microsoft’s global campus and the new Sound Transit Light Rail stations, Education Hill and Overlake are served by the Lake Washington School District and experience rapid resale absorption.'
+      },
+      {
+        question: 'How does the Sound Transit 2 Line affect Redmond real estate?',
+        answer:
+          'The 2 Line connects Redmond Technology Station and Downtown Redmond directly to Bellevue’s job core and onward toward Seattle, making transit-proximate townhomes and single-family homes especially attractive to relocating tech buyers.'
+      },
+      {
+        question: 'Can Redmond homebuyers use RSU income for jumbo mortgages?',
+        answer:
+          'Yes. Local Eastside jumbo lenders commonly qualify vested RSU compensation when buyers show a 2-year vesting history and 3-year continuation schedule—typical for Microsoft, Meta, Amazon, and SpaceX employees.'
       }
     ]
   },
@@ -463,6 +498,16 @@ export const SEO_ROUTES = {
         question: 'Why do Eastside and Seattle buyers target Kennydale and the Renton Highlands?',
         answer:
           'Located immediately south of Bellevue along I-405 and Lake Washington, Kennydale and the East Renton Highlands offer newer homes and larger lots just 10–15 minutes from Downtown Bellevue.'
+      },
+      {
+        question: 'What is the commute from Renton to Bellevue, Seattle, and Sea-Tac Airport?',
+        answer:
+          'From Renton, Downtown Bellevue is typically 10–15 minutes north via I-405, Downtown Seattle is 15–20 minutes via I-5 or Rainier Avenue, and Seattle-Tacoma International Airport is roughly 10–15 minutes west.'
+      },
+      {
+        question: 'How do property taxes and pricing compare across Renton neighborhoods?',
+        answer:
+          'Renton sits in King County with median pricing generally below adjacent Bellevue and Seattle neighborhoods. Buyers should verify parcel-specific assessed values and levy rates directly through the King County Assessor before submitting an offer.'
       }
     ]
   },
@@ -482,6 +527,11 @@ export const SEO_ROUTES = {
         question: 'What housing styles and commuter options are available in Lakeland Hills and Lea Hill, Auburn?',
         answer:
           'Lakeland Hills and Lea Hill feature master-planned parks, walkable town centers, attainable single-family pricing ($565K+ avg target), and easy access to the Auburn Sounder commuter train.'
+      },
+      {
+        question: 'Which counties cover Auburn, WA real estate?',
+        answer:
+          'Auburn spans both King County and Pierce County, so property tax levy rates and county assessor records depend on the specific parcel. Verify county boundaries and tax assessments before submitting an offer.'
       }
     ]
   },
@@ -501,6 +551,11 @@ export const SEO_ROUTES = {
         question: 'How do Tacoma neighborhoods differ between historic residential districts and multi-family investment corridors?',
         answer:
           'North End, Proctor, Old Town, Stadium District, and Point Ruston feature historic Craftsman homes and waterfront walkability, while Central/South Tacoma, University Place, and Lakewood near JBLM offer strong multi-family and rental cash flow.'
+      },
+      {
+        question: 'What transit connects Tacoma to Downtown Seattle and Sea-Tac?',
+        answer:
+          'Tacoma Dome Station links buyers directly to Downtown Seattle via the Sounder S Line commuter train and regional express buses along I-5.'
       }
     ]
   },
@@ -520,6 +575,11 @@ export const SEO_ROUTES = {
         question: 'Which Puyallup and Sumner neighborhoods offer newer single-family homes and larger lots?',
         answer:
           'South Hill, Sunrise, and Lexington Hills in Puyallup feature modern 2-story floorplans and 3-car garages, while Downtown Puyallup and neighboring Sumner offer walkable historic homes near Sounder commuter rail stations.'
+      },
+      {
+        question: 'How long is the commute from Puyallup to Seattle, Tacoma, or JBLM?',
+        answer:
+          'The Sounder S Line runs directly from Puyallup and Sumner stations to Downtown Seattle, while SR-512 and I-5 place Downtown Tacoma and Joint Base Lewis-McChord roughly 20–30 minutes away.'
       }
     ]
   },
@@ -539,6 +599,11 @@ export const SEO_ROUTES = {
         question: 'Why do Eastside and tech buyers choose Bothell, WA?',
         answer:
           'Bothell offers Northshore School District access, larger residential lots in Canyon Park and North Creek, and a 15–20 minute I-405 commute to Kirkland, Bellevue, and Redmond at lower price-per-square-foot than core Eastside cities.'
+      },
+      {
+        question: 'Does Bothell sit in King County or Snohomish County?',
+        answer:
+          'Bothell straddles both King County and Snohomish County. Property tax rates, permitting departments, and recording offices depend on which side of the county line a parcel falls on.'
       }
     ]
   },
@@ -558,6 +623,11 @@ export const SEO_ROUTES = {
         question: 'How has Link Light Rail impacted Lynnwood, WA real estate?',
         answer:
           'Link Light Rail service at Lynnwood City Center gives homeowners traffic-free rail access to Seattle and UW, driving steady demand for both single-family homes in Meadowdale/Martha Lake and infill investment properties.'
+      },
+      {
+        question: 'What types of properties are popular with Lynnwood buyers and investors?',
+        answer:
+          'Lynnwood offers a mix of transit-proximate townhomes near Lynnwood City Center, mid-century single-family homes on larger lots in Meadowdale and Picnic Point, and rental/infill opportunities across southern Snohomish County.'
       }
     ]
   },

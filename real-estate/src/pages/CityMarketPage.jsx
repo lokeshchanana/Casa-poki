@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, MapPin, Clock, TrendingUp, Home } from 'lucide-react';
 import ContactSection from '../components/ContactSection';
 import FAQSection from '../components/FAQSection';
+import MarketSourcesCard from '../components/MarketSourcesCard';
 import { CITY_PAGES_DATA } from '../data/cityPagesData';
 
 export default function CityMarketPage({ citySlug }) {
@@ -85,6 +86,9 @@ export default function CityMarketPage({ citySlug }) {
                 {data.commuteHighlights}
               </p>
             </div>
+
+            {/* Primary Local Sources (Authoritative Outbound Links) */}
+            <MarketSourcesCard sources={data.resources} />
           </div>
 
           {/* Right Analytics Card */}

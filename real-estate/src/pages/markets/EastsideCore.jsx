@@ -2,6 +2,13 @@
 import React from 'react';
 import ContactSection from '../../components/ContactSection';
 import FAQSection from '../../components/FAQSection';
+import MarketSourcesCard from '../../components/MarketSourcesCard';
+
+const SOURCES = [
+  { label: 'Sound Transit — East Link / 2 Line', url: 'https://www.soundtransit.org/system-expansion/east-link-extension' },
+  { label: 'City of Bellevue — Planning & Permits', url: 'https://bellevuewa.gov/' },
+  { label: 'King County Assessor — Property & Tax Records', url: 'https://kingcounty.gov/en/dept/assessor' }
+];
 
 export default function MarketPage() {
   return (
@@ -30,7 +37,9 @@ export default function MarketPage() {
 </div>
 
             
-            <div className="mt-12 p-8 bg-white dark:bg-charcoal-dark border border-silver/30">
+            <MarketSourcesCard sources={SOURCES} className="mt-8" />
+
+            <div className="mt-8 p-8 bg-white dark:bg-charcoal-dark border border-silver/30">
                <h3 className="text-xl font-serif font-bold text-charcoal dark:text-silver mb-6">Current Analytics</h3>
                <div className="grid grid-cols-2 gap-6">
                  <div>

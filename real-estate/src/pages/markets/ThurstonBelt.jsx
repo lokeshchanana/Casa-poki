@@ -2,6 +2,12 @@
 import React from 'react';
 import ContactSection from '../../components/ContactSection';
 import FAQSection from '../../components/FAQSection';
+import MarketSourcesCard from '../../components/MarketSourcesCard';
+
+const SOURCES = [
+  { label: 'Thurston County — Planning, Permits & Property Records', url: 'https://www.thurstoncountywa.gov/' },
+  { label: 'Freddie Mac — Weekly Mortgage Rates (PMMS)', url: 'https://www.freddiemac.com/pmms' }
+];
 
 export default function MarketPage() {
   return (
@@ -30,7 +36,9 @@ export default function MarketPage() {
 </div>
 
             
-            <div className="mt-12 p-8 bg-white dark:bg-charcoal-dark border border-silver/30">
+            <MarketSourcesCard sources={SOURCES} className="mt-8" />
+
+            <div className="mt-8 p-8 bg-white dark:bg-charcoal-dark border border-silver/30">
                <h3 className="text-xl font-serif font-bold text-charcoal dark:text-silver mb-6">Current Analytics</h3>
                <div className="grid grid-cols-2 gap-6">
                  <div>
