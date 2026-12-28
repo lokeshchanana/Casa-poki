@@ -2,6 +2,13 @@
 import React from 'react';
 import ContactSection from '../components/ContactSection';
 import FAQSection from '../components/FAQSection';
+import MarketSourcesCard from '../components/MarketSourcesCard';
+
+const SOURCES = [
+  { label: 'IRS — Like-Kind Exchanges (Section 1031)', url: 'https://www.irs.gov/businesses/small-businesses-self-employed/like-kind-exchanges-real-estate-tax-tips' },
+  { label: 'Seattle Dept. of Construction & Inspections (SDCI)', url: 'https://www.seattle.gov/sdci' },
+  { label: 'King County Assessor — Property & Tax Records', url: 'https://kingcounty.gov/en/dept/assessor' }
+];
 
 export default function CommercialGuide() {
   return (
@@ -38,9 +45,17 @@ export default function CommercialGuide() {
           <h2 className="text-3xl font-serif font-bold text-charcoal dark:text-silver mb-6">4. 1031 Exchanges</h2>
           <p>Deferring capital gains tax is a primary vehicle for wealth generation in real estate. We specialize in coordinating 1031 exchanges, adhering to the strict 45-day identification and 180-day closing timelines, and sourcing secure replacement properties.</p>
         </section>
+
+        <section>
+          <h2 className="text-3xl font-serif font-bold text-charcoal dark:text-silver mb-6">5. Sale-Leaseback Advisory</h2>
+          <p className="mb-4">For owner-operators in Seattle, the Kent Valley, and across Puget Sound, a sale-leaseback unlocks trapped equity from an owned industrial, warehouse, medical, or retail facility while preserving operational continuity under a long-term lease (often NNN).</p>
+          <p>We model market rent, cap-rate pricing, lease term and renewal options, and net proceeds against traditional refinancing so leadership can compare balance-sheet liquidity, expansion capital, and long-term occupancy costs. Always review tax and accounting treatment with your CPA and commercial real estate attorney.</p>
+        </section>
+
+        <MarketSourcesCard sources={SOURCES} className="mt-4" />
       </div>
 
-      <FAQSection routePath="/commercial" heading="Commercial Real Estate & 1031 Exchange FAQ" />
+      <FAQSection routePath="/commercial" heading="Commercial Real Estate, Sale-Leaseback & 1031 FAQ" />
       <ContactSection />
     </div>
   );

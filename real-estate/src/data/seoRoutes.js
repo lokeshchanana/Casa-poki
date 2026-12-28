@@ -210,9 +210,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/commercial': {
-    title: 'Commercial Real Estate & 1031 Exchanges | Seattle',
+    title: 'Commercial Real Estate, 1031 & Sale-Leaseback | Seattle',
     description:
-      'Commercial real estate acquisitions, retail/industrial site selection, zoning feasibility, lease-vs-buy modeling & 1031 exchanges in Greater Seattle.',
+      'Seattle commercial real estate advisory: sale-leaseback strategy, 1031 exchanges, zoning feasibility, retail & industrial acquisitions — Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/commercial',
     ogImage: DEFAULT_OG_IMAGE,
     breadcrumbs: [
@@ -229,6 +229,16 @@ export const SEO_ROUTES = {
         question: 'What commercial property types does Lokesh Chanana advise on?',
         answer:
           'Loki assists owner-users and investors with multi-family apartment buildings, retail storefronts, light industrial/warehouse facilities in the Kent Valley and Puget Sound logistics corridor, mixed-use properties, and lease-vs-buy financial analysis.'
+      },
+      {
+        question: 'How does a commercial sale-leaseback work in Seattle?',
+        answer:
+          'In a sale-leaseback, a business sells its owner-occupied commercial property (such as a warehouse, medical office, or retail building) to an investor and simultaneously signs a long-term lease to remain in the space—unlocking equity as working capital while keeping operations uninterrupted.'
+      },
+      {
+        question: 'When should a business compare a sale-leaseback to refinancing?',
+        answer:
+          'Companies often evaluate a sale-leaseback when seeking up to 100% of property equity without taking on new debt, funding M&A or expansion, or optimizing their balance sheet. Key factors include prevailing cap rates, market rent, lease term, and tax impact—which should be modeled alongside your CPA and attorney.'
       }
     ]
   },
