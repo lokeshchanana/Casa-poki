@@ -437,11 +437,13 @@ async def sync_saved_album(album_id: str) -> Dict[str, Any]:
 
 
 @router.get("/media-file")
-def serve_media_file(path: str = Query(...)):
+def serve_media_file(path: str = Query(...), download: bool = Query(False)):
     real_base = os.path.realpath(social_db.SOCIAL_DIR)
     real_target = os.path.realpath(path)
     if not real_target.startswith(real_base + os.sep) or not os.path.exists(real_target):
         raise HTTPException(status_code=404, detail="Media file not found")
+    if download:
+        return FileResponse(real_target, filename=os.path.basename(real_target))
     return FileResponse(real_target)
 
 

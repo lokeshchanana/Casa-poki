@@ -30,6 +30,8 @@ import {
   Smile,
   Palette,
   Power,
+  Download,
+  Film,
 } from 'lucide-react';
 
 const PLATFORM_LABELS = {
@@ -645,6 +647,7 @@ export default function SocialStudio() {
   const pendingCount = allPosts.filter((p) => p.status === 'PENDING_APPROVAL').length;
   const assets = overview?.assets || [];
   const avatars = assets.filter((a) => a.asset_type === 'avatar' && a.approval_status !== 'REJECTED');
+  const stickers = assets.filter((a) => a.asset_type === 'sticker' && a.approval_status !== 'REJECTED');
   const allPhotos = assets.filter((a) => a.asset_type === 'photo');
   const generatedArt = assets.filter((a) => a.asset_type === 'generated');
   const photos = allPhotos.filter((p) => (photoFilter === 'all' ? true : (p.subject_tag || 'loki') === photoFilter));
@@ -761,7 +764,7 @@ export default function SocialStudio() {
           { id: 'rss', label: `WA RSS Feeds & Articles (${rssFeeds.length} / ${rssItems.length})`, icon: Rss },
           { id: 'ideas', label: `Share Ideas (${ideas.length})`, icon: Lightbulb },
           { id: 'create', label: 'Custom Brief & Studio', icon: Sparkles },
-          { id: 'media', label: `Avatars & Loki/Poki (${avatars.length} / ${allPhotos.length})`, icon: ImageIcon },
+          { id: 'media', label: `Avatars, Stickers & Photos (${avatars.length} / ${stickers.length} / ${allPhotos.length})`, icon: ImageIcon },
           { id: 'cadence', label: `Cadence & Memory (${feedbackMemory.length})`, icon: BarChart3 },
         ].map(({ id, label, icon: Icon }) => (
           <button
@@ -1786,6 +1789,81 @@ export default function SocialStudio() {
               ))}
             </div>
           </div>
+
+          {/* Animated Reel Stickers & Reusable Cutouts */}
+          {stickers.length > 0 && (
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-widest text-neutral-500 mb-3 flex items-center gap-1.5">
+                <Film className="w-3.5 h-3.5 text-amber-600" />
+                Animated Reel Stickers &amp; Cutouts ({stickers.length})
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {stickers.map((s) => {
+                  const fp = s.file_path || '';
+                  const low = fp.toLowerCase();
+                  const isVideo = low.endsWith('.mp4') || low.endsWith('.webm');
+                  const isTransparent = low.endsWith('.webm') || low.endsWith('.gif') || low.endsWith('.png');
+                  const extLabel = low.endsWith('.webm')
+                    ? 'WebM • Alpha'
+                    : low.endsWith('.gif')
+                    ? 'GIF • Alpha'
+                    : low.endsWith('.mp4') && low.includes('greenscreen')
+                    ? 'MP4 • Green Screen'
+                    : low.endsWith('.mp4')
+                    ? 'MP4 • Preview'
+                    : 'PNG • Cutout';
+                  const downloadHref = `${mediaUrl(fp)}&download=1`;
+                  return (
+                    <div key={s.id} className="bg-white dark:bg-charcoal-dark rounded-2xl border border-silver/30 overflow-hidden flex flex-col">
+                      <div
+                        className={`relative flex items-center justify-center h-44 overflow-hidden ${
+                          isTransparent
+                            ? 'bg-[linear-gradient(45deg,#e5e7eb_25%,transparent_25%),linear-gradient(-45deg,#e5e7eb_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#e5e7eb_75%),linear-gradient(-45deg,transparent_75%,#e5e7eb_75%)] bg-[length:16px_16px] bg-[position:0_0,0_8px,8px_-8px,-8px_0px] bg-white dark:bg-neutral-800'
+                            : 'bg-ivory dark:bg-charcoal'
+                        }`}
+                      >
+                        {isVideo ? (
+                          <video
+                            src={mediaUrl(fp)}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            controls
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <img src={mediaUrl(fp)} alt={s.title} className="max-h-40 object-contain p-2" />
+                        )}
+                        <span className="absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-charcoal/90 text-white shadow">
+                          {extLabel}
+                        </span>
+                      </div>
+                      <div className="p-3 space-y-2 mt-auto">
+                        <p className="text-xs font-serif font-bold truncate" title={s.title}>{s.title}</p>
+                        <div className="flex gap-1.5">
+                          <a
+                            href={downloadHref}
+                            download
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-charcoal text-white hover:bg-charcoal-dark transition-colors"
+                          >
+                            <Download className="w-3 h-3" /> Download
+                          </a>
+                          <button
+                            onClick={() => handleRejectAvatar(s.id, s.title)}
+                            className="px-2 py-1.5 rounded-lg text-[11px] font-bold text-rose-600 border border-rose-200"
+                            title="Delete sticker"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Expanded 2D Vector Avatar Library */}
           <div>

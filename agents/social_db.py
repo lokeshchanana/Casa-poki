@@ -633,6 +633,7 @@ def _seed_existing_assets() -> None:
     avatar_dir = os.path.join(SOCIAL_DIR, "avatars")
     photo_dir = os.path.join(SOCIAL_DIR, "photos")
     gen_dir = os.path.join(SOCIAL_DIR, "generated")
+    sticker_dir = os.path.join(SOCIAL_DIR, "stickers")
     entries = []
     if os.path.isdir(avatar_dir):
         for fn in sorted(os.listdir(avatar_dir)):
@@ -665,6 +666,27 @@ def _seed_existing_assets() -> None:
                 full = os.path.join(gen_dir, fn)
                 label = os.path.splitext(fn)[0].replace("_", " ").replace("-", " ").title()
                 entries.append(("generated", f"Generated — {label}", full, "ai_art,bespoke", "generated", "ai_studio", "APPROVED"))
+    if os.path.isdir(sticker_dir):
+        for fn in sorted(os.listdir(sticker_dir)):
+            low = fn.lower()
+            if low.endswith((".mp4", ".webm", ".gif", ".png", ".jpg", ".jpeg", ".webp")):
+                full = os.path.join(sticker_dir, fn)
+                stem = os.path.splitext(fn)[0]
+                label = stem.replace("loki_", "Loki ").replace("_", " ").replace("-", " ").title()
+                tags = ["sticker", "reel"]
+                if low.endswith((".mp4", ".webm")):
+                    tags.append("video")
+                if low.endswith(".webm") or "transparent" in low:
+                    tags.append("transparent")
+                if "greenscreen" in low:
+                    tags.append("green_screen")
+                if "preview" in low:
+                    tags.append("preview")
+                if low.endswith(".png"):
+                    tags.append("cutout")
+                if "cx5" in low:
+                    tags.append("cx5")
+                entries.append(("sticker", label, full, ",".join(tags), "loki", "reel_engine", "APPROVED"))
 
     if not entries:
         return
