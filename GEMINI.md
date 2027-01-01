@@ -33,3 +33,8 @@
   - **Brave Search:** Hard cap at **900 requests/month** and **35 requests/day** (free tier is \$5/month ≈ 1,000 requests).
 - **Atomic Pre-Flight Ledger & Cache:** Every Tavily/Brave call must reserve quota in SQLite (`search_quota_usage`) *before* dispatching HTTP requests and use a 15-minute query cache.
 - **Automatic Free Fallback:** When either provider reaches its daily or monthly cap (or is rate-limited), immediately bypass the paid API and fall back to free Google-grounded `agy` `search_web` + Google News RSS.
+
+## 6. Mandatory All-Agent Quorum for Big Decisions
+- Whenever any agent needs to make a **big decision** (tool/vendor/platform choices, architecture/infra/security/schema changes, major client-facing campaigns or brand shifts, financial/tax policies, pricing/offers, high-stakes SEO/GBP pivots, or irreversible external actions), activate the **full 15-agent quorum** defined in `.agents/skills/all-agent-quorum/SKILL.md`.
+- Every agent in `OFFICE_PERSONAS` participates in parallel—because a good point can come from anyone—with the goal of raising overall output quality through better decisions.
+- Report the vote tally, average scores, winning option, minority dissent, and key caveats before proceeding. `auditor` (Audrey Chen) and `tax_auditor` (Victor Sterling) retain Hard-Block authority for safety, cost, legal, and compliance risks.

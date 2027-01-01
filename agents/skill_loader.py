@@ -17,18 +17,21 @@ logger = logging.getLogger("skill_loader")
 MAX_SKILL_CONTRACT_CHARS = int(os.environ.get("MAX_SKILL_CONTRACT_CHARS", "9000"))
 
 SPECIALIST_SKILL_MAP: Dict[str, List[str]] = {
-    "it": ["casa-poki-ops"],
-    "auditor": ["dream-loop", "social-critic-antislop"],
-    "trainer": ["dream-loop"],
-    "finance": ["fiona-financial-controller"],
-    "tax_auditor": ["fiona-financial-controller"],
-    "marketing": ["loki-social-media-team", "loki-social-doctrine"],
-    "social_scout": ["wa-real-estate-market-intel"],
-    "avatar_artist": ["loki-avatar-studio"],
-    "content_producer": ["loki-social-doctrine", "loki-brand-design"],
-    "social_ops": ["social-analytics-cadence", "loki-social-media-team"],
-    "seo_strategist": ["loki-seo-team", "seo-audit", "seo-geo", "schema", "web-perf"],
-    "gbp_local": ["loki-seo-team", "seo-local", "seo-audit"],
+    "it": ["casa-poki-ops", "all-agent-quorum"],
+    "auditor": ["dream-loop", "social-critic-antislop", "all-agent-quorum"],
+    "trainer": ["dream-loop", "all-agent-quorum"],
+    "intake": ["all-agent-quorum"],
+    "finance": ["fiona-financial-controller", "all-agent-quorum"],
+    "marketing": ["loki-social-media-team", "loki-social-doctrine", "all-agent-quorum"],
+    "cma": ["all-agent-quorum"],
+    "homeassistant": ["all-agent-quorum"],
+    "tax_auditor": ["fiona-financial-controller", "all-agent-quorum"],
+    "social_scout": ["wa-real-estate-market-intel", "all-agent-quorum"],
+    "avatar_artist": ["loki-avatar-studio", "all-agent-quorum"],
+    "content_producer": ["loki-social-doctrine", "loki-brand-design", "all-agent-quorum"],
+    "social_ops": ["social-analytics-cadence", "loki-social-media-team", "all-agent-quorum"],
+    "seo_strategist": ["all-agent-quorum", "loki-seo-team", "seo-audit", "seo-geo", "schema", "web-perf"],
+    "gbp_local": ["all-agent-quorum", "loki-seo-team", "seo-local", "seo-audit"],
 }
 
 # Cache keyed by resolved file path -> (mtime_ns, cleaned_markdown)
