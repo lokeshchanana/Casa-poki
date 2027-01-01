@@ -11,6 +11,7 @@ in the homelab:
 """
 
 import argparse
+import json
 import os
 import sqlite3
 import subprocess
@@ -42,7 +43,7 @@ DESIRED_MONITORS: List[Dict[str, Any]] = [
     {"name": "NFS Backup Server (SSH)", "type": "port", "hostname": "192.168.1.250", "port": 22},
     {"name": "Bigcapital Accounting", "type": "http", "url": "http://192.168.1.240:8096/"},
     {"name": "Postiz Social Studio", "type": "http", "url": "http://192.168.1.240:4007/"},
-    {"name": "Antigravity Hub Web UI", "type": "http", "url": "http://192.168.1.240:4401/"},
+    {"name": "Antigravity Hub Web UI", "type": "http", "url": "http://192.168.1.240:4401/", "headers": {"Host": "localhost:4401"}},
     {"name": "Printer (Ping)", "type": "http", "url": "http://192.168.1.36/"},
 ]
 
@@ -76,7 +77,11 @@ def sync_kuma(dry_run: bool = False) -> bool:
         url = spec.get("url")
         hostname = spec.get("hostname")
         port = spec.get("port")
-        existing = cur.execute("SELECT id, type, url, hostname, port, active FROM monitor WHERE name = ?", (name,)).fetchone()
+        headers_json = json.dumps(spec["headers"]) if spec.get("headers") else None
+        existing = cur.execute(
+            "SELECT id, type, url, hostname, port, active, headers FROM monitor WHERE name = ?",
+            (name,),
+        ).fetchone()
 
         if existing:
             mid = existing["id"]
@@ -86,12 +91,13 @@ def sync_kuma(dry_run: bool = False) -> bool:
                 or existing["hostname"] != hostname
                 or existing["port"] != port
                 or existing["active"] != 1
+                or (headers_json is not None and existing["headers"] != headers_json)
             ):
                 print(f"[UPDATE] Updating monitor #{mid}: {name}")
                 if not dry_run:
                     cur.execute(
-                        "UPDATE monitor SET type = ?, url = ?, hostname = ?, port = ?, active = 1 WHERE id = ?",
-                        (mtype, url, hostname, port, mid),
+                        "UPDATE monitor SET type = ?, url = ?, hostname = ?, port = ?, active = 1, headers = ? WHERE id = ?",
+                        (mtype, url, hostname, port, headers_json if headers_json is not None else existing["headers"], mid),
                     )
                 changed = True
         else:
@@ -100,13 +106,13 @@ def sync_kuma(dry_run: bool = False) -> bool:
                 cur.execute(
                     """
                     INSERT INTO monitor (
-                        name, active, user_id, interval, url, type, weight, hostname, port,
+                        name, active, user_id, interval, url, type, weight, hostname, port, headers,
                         created_date, maxretries, ignore_tls, upside_down, maxredirects,
                         accepted_statuscodes_json, retry_interval, method, expiry_notification,
                         resend_interval, packet_size, timeout, gamedig_given_port_only
-                    ) VALUES (?, 1, 1, 60, ?, ?, 2000, ?, ?, ?, 1, 0, 0, 10, '["200-299", "300-399"]', 0, 'GET', 1, 0, 56, 0.0, 1)
+                    ) VALUES (?, 1, 1, 60, ?, ?, 2000, ?, ?, ?, ?, 1, 0, 0, 10, '["200-299", "300-399"]', 0, 'GET', 1, 0, 56, 0.0, 1)
                     """,
-                    (name, url, mtype, hostname, port, now_str),
+                    (name, url, mtype, hostname, port, headers_json, now_str),
                 )
                 mid = cur.lastrowid
                 cur.execute(

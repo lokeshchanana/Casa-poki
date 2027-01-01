@@ -42,6 +42,13 @@ NOISE_SENDERS = (
     "marketing@", "updates@", "digest@", "promo@",
 )
 
+IGNORED_EMAIL_SUBJECT_PATTERNS = (
+    "your showing confirmed",
+    "your showing request viewed",
+    "feedback requested",
+    "appointment reminder",
+)
+
 
 def _should_sync_to_google(
     priority: str,
@@ -318,6 +325,10 @@ async def scan_gmail_for_action_tasks(max_results: int = 12) -> Dict[str, Any]:
         sender_lower = sender.lower()
 
         if any(noise in sender_lower for noise in NOISE_SENDERS):
+            continue
+
+        subject_lower = subject.lower()
+        if any(pat in subject_lower for pat in IGNORED_EMAIL_SUBJECT_PATTERNS):
             continue
 
         blob = f"{subject} {snippet}".lower()
