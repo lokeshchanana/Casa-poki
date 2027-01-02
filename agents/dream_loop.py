@@ -11,11 +11,13 @@ Skill: `.agents/skills/dream-loop/SKILL.md`
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from difflib import SequenceMatcher
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
@@ -26,6 +28,42 @@ import vector_memory
 logger = logging.getLogger("dream_loop")
 
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
+MAX_DREAM_LESSONS_PER_AGENT = 6
+MAX_DREAM_MEMORIES_PER_AGENT = 8
+NEAR_DUP_THRESHOLD = 0.68
+
+_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "into", "over",
+    "when", "while", "your", "their", "have", "been", "were", "will",
+    "improve", "reinforce", "continue", "ensure", "always", "across",
+})
+
+
+def _normalize_tokens(text: str) -> set:
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return {w for w in words if len(w) > 2 and w not in _STOPWORDS}
+
+
+def _is_near_duplicate(a: str, b: str, threshold: float = NEAR_DUP_THRESHOLD) -> bool:
+    """Deterministic near-duplicate check combining token Jaccard and SequenceMatcher."""
+    na = (a or "").strip().lower()
+    nb = (b or "").strip().lower()
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+    ta = _normalize_tokens(na)
+    tb = _normalize_tokens(nb)
+    if ta and tb:
+        jaccard = len(ta & tb) / len(ta | tb)
+        if jaccard >= threshold:
+            return True
+    return SequenceMatcher(None, na, nb).ratio() >= max(threshold, 0.78)
+
+
+def _is_dream_memory_content(content: str) -> bool:
+    stripped = (content or "").strip().upper()
+    return stripped.startswith("IMPROVE:") or stripped.startswith("REINFORCE:")
 
 _AGENT_ID_ALIASES: Dict[str, str] = {
     "hannah reed": "homeassistant",
@@ -158,9 +196,17 @@ def _collect_daily_audit(hours_back: int = 24) -> Dict[str, Any]:
 
 
 def _deduplicate_feedback_and_compact_vectors() -> Dict[str, int]:
-    """Deduplicates social_feedback_memory and prunes stale/duplicate vector memories."""
+    """
+    Deduplicates social_feedback_memory, prunes stale/exact-dup and near-dup
+    dream_loop memories (capped at MAX_DREAM_MEMORIES_PER_AGENT per agent),
+    and prunes near-dup/excess dream_loop lessons (capped at
+    MAX_DREAM_LESSONS_PER_AGENT per agent). Never deletes non-dream_loop
+    lessons or permanent memories.
+    """
     sconn = sqlite3.connect(DB_PATH, timeout=30.0)
+    sconn.row_factory = sqlite3.Row
     deduped_fb = 0
+    pruned_lessons = 0
     try:
         with sconn:
             cur = sconn.execute(
@@ -173,6 +219,31 @@ def _deduplicate_feedback_and_compact_vectors() -> Dict[str, int]:
                 """
             )
             deduped_fb = cur.rowcount or 0
+
+            # Deduplicate and cap ONLY source='dream_loop' lessons per agent (newest kept)
+            lesson_rows = sconn.execute(
+                """
+                SELECT id, agent_name, rule FROM agent_lessons
+                WHERE source = 'dream_loop'
+                ORDER BY id DESC
+                """
+            ).fetchall()
+            kept_lessons_by_agent: Dict[str, List[str]] = defaultdict(list)
+            drop_lesson_ids: List[int] = []
+            for r in lesson_rows:
+                ag = _normalize_agent_id(r["agent_name"])
+                rule = r["rule"] or ""
+                kept = kept_lessons_by_agent[ag]
+                if len(kept) >= MAX_DREAM_LESSONS_PER_AGENT or any(
+                    _is_near_duplicate(rule, prev) for prev in kept
+                ):
+                    drop_lesson_ids.append(r["id"])
+                else:
+                    kept.append(rule)
+            if drop_lesson_ids:
+                ph = ",".join("?" for _ in drop_lesson_ids)
+                sconn.execute(f"DELETE FROM agent_lessons WHERE id IN ({ph})", drop_lesson_ids)
+                pruned_lessons = len(drop_lesson_ids)
     finally:
         sconn.close()
 
@@ -195,17 +266,44 @@ def _deduplicate_feedback_and_compact_vectors() -> Dict[str, int]:
             )
             """
         ).fetchall()
-        stale_ids = [r[0] for r in stale_rows]
+        stale_ids = {r[0] for r in stale_rows}
+
+        # Deduplicate and cap ONLY IMPROVE:/REINFORCE: dream_loop memories per agent (newest kept)
+        dream_mem_rows = vconn.execute(
+            """
+            SELECT id, agent_id, content FROM agent_memories
+            WHERE category IN ('operational_rule', 'domain_knowledge')
+            ORDER BY id DESC
+            """
+        ).fetchall()
+        kept_mems_by_agent: Dict[str, List[str]] = defaultdict(list)
+        for mid, agent_id, content in dream_mem_rows:
+            if mid in stale_ids or not _is_dream_memory_content(content):
+                continue
+            ag = _normalize_agent_id(agent_id)
+            kept = kept_mems_by_agent[ag]
+            if len(kept) >= MAX_DREAM_MEMORIES_PER_AGENT or any(
+                _is_near_duplicate(content, prev) for prev in kept
+            ):
+                stale_ids.add(mid)
+            else:
+                kept.append(content)
+
         if stale_ids:
+            drop_ids = list(stale_ids)
             with vconn:
-                ph = ",".join("?" for _ in stale_ids)
-                vconn.execute(f"DELETE FROM agent_vectors WHERE memory_id IN ({ph})", stale_ids)
-                vconn.execute(f"DELETE FROM agent_memories WHERE id IN ({ph})", stale_ids)
-            pruned = len(stale_ids)
+                ph = ",".join("?" for _ in drop_ids)
+                vconn.execute(f"DELETE FROM agent_vectors WHERE memory_id IN ({ph})", drop_ids)
+                vconn.execute(f"DELETE FROM agent_memories WHERE id IN ({ph})", drop_ids)
+            pruned = len(drop_ids)
     finally:
         vconn.close()
 
-    return {"deduped_feedback": deduped_fb, "pruned_vectors": pruned}
+    return {
+        "deduped_feedback": deduped_fb,
+        "pruned_vectors": pruned,
+        "pruned_lessons": pruned_lessons,
+    }
 
 
 async def _auditor_evaluate_executions(audit: Dict[str, Any]) -> List[Dict[str, str]]:
@@ -318,49 +416,48 @@ def _persist_trainer_outcomes(outcomes: Dict[str, List[Dict[str, str]]]) -> Dict
     reinforced = 0
     plans_added = 0
     try:
-        existing_lessons = {
-            (r["agent_name"], r["rule"])
-            for r in sconn.execute("SELECT agent_name, rule FROM agent_lessons").fetchall()
-        }
+        existing_lessons_by_agent: Dict[str, List[str]] = defaultdict(list)
+        for r in sconn.execute("SELECT agent_name, rule FROM agent_lessons").fetchall():
+            existing_lessons_by_agent[_normalize_agent_id(r["agent_name"])].append(r["rule"] or "")
+
+        existing_vecs_by_agent: Dict[str, List[str]] = defaultdict(list)
         vconn = vector_memory.get_db_connection()
         try:
-            existing_vecs = {
-                (r[0], r[1])
-                for r in vconn.execute("SELECT agent_id, content FROM agent_memories").fetchall()
-            }
+            for ag_id, content in vconn.execute("SELECT agent_id, content FROM agent_memories").fetchall():
+                existing_vecs_by_agent[_normalize_agent_id(ag_id)].append(content or "")
         finally:
             vconn.close()
 
         with sconn:
             for item in reinforcements:
                 ag, rule = _normalize_agent_id(item["agent_id"]), item["rule"]
-                if (ag, rule) not in existing_vecs:
+                if not any(_is_near_duplicate(rule, prev) for prev in existing_vecs_by_agent[ag]):
                     vector_memory.store_memory(
                         agent_id=ag,
                         content=rule,
                         category="domain_knowledge",
                         metadata={"source": "dream_loop_reinforcement"},
                     )
-                    existing_vecs.add((ag, rule))
+                    existing_vecs_by_agent[ag].append(rule)
                     reinforced += 1
 
             for item in plans:
                 ag, plan = _normalize_agent_id(item["agent_id"]), item["plan"]
-                if (ag, plan) not in existing_vecs:
+                if not any(_is_near_duplicate(plan, prev) for prev in existing_vecs_by_agent[ag]):
                     vector_memory.store_memory(
                         agent_id=ag,
                         content=plan,
                         category="operational_rule",
                         metadata={"source": "dream_loop_improvement_plan"},
                     )
-                    existing_vecs.add((ag, plan))
+                    existing_vecs_by_agent[ag].append(plan)
                     plans_added += 1
-                if (ag, plan) not in existing_lessons:
+                if not any(_is_near_duplicate(plan, prev) for prev in existing_lessons_by_agent[ag]):
                     sconn.execute(
                         "INSERT INTO agent_lessons (agent_name, rule, source, created_at) VALUES (?, ?, 'dream_loop', datetime('now'))",
                         (ag, plan),
                     )
-                    existing_lessons.add((ag, plan))
+                    existing_lessons_by_agent[ag].append(plan)
 
         return {"reinforced": reinforced, "plans_added": plans_added}
     finally:
@@ -382,6 +479,7 @@ async def run_dream_loop(hours_back: int = 24) -> Dict[str, Any]:
     summary = (
         f"Dream Loop complete: reviewed {len(evaluations)} agents, "
         f"pruned {cleanup['pruned_vectors']} stale/dup vectors, "
+        f"pruned {cleanup['pruned_lessons']} stale/dup lessons, "
         f"deduped {cleanup['deduped_feedback']} feedback rows, "
         f"reinforced {persisted['reinforced']} wins, added {persisted['plans_added']} improvement plans. "
         f"Total memories: {stats.get('total_memories', 0)}."

@@ -509,12 +509,27 @@ def get_lessons(agent_name: Optional[str] = None) -> List[Dict[str, Any]]:
     cur = conn.cursor()
     if agent_name:
         cur.execute(
-            "SELECT id, agent_name, rule, source, created_at FROM agent_lessons WHERE agent_name = ? ORDER BY id DESC LIMIT 15",
+            """
+            SELECT id, agent_name, rule, source, created_at
+            FROM agent_lessons
+            WHERE agent_name IN (?, 'global', 'all')
+            ORDER BY
+                CASE WHEN source = 'dream_loop' THEN 1 ELSE 0 END ASC,
+                id DESC
+            LIMIT 15
+            """,
             (agent_name,),
         )
     else:
         cur.execute(
-            "SELECT id, agent_name, rule, source, created_at FROM agent_lessons ORDER BY id DESC LIMIT 50"
+            """
+            SELECT id, agent_name, rule, source, created_at
+            FROM agent_lessons
+            ORDER BY
+                CASE WHEN source = 'dream_loop' THEN 1 ELSE 0 END ASC,
+                id DESC
+            LIMIT 50
+            """
         )
     rows = cur.fetchall()
     conn.close()

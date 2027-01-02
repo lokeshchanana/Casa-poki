@@ -255,7 +255,7 @@ async def run_specialist_subagent(
 
     scoped_lessons = [
         l["rule"]
-        for l in get_lessons()
+        for l in get_lessons(agent_name=target_agent)
         if l.get("agent_name") in (target_agent, "global", "all")
     ][:5]
     lessons_str = ("\nScoped Rules:\n" + "\n".join(f"- {r}" for r in scoped_lessons)) if scoped_lessons else ""
