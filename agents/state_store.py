@@ -410,6 +410,50 @@ def init_store() -> None:
         """
     )
 
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS quorum_sessions (
+            quorum_id TEXT PRIMARY KEY,
+            task_id TEXT DEFAULT '',
+            initiated_by TEXT NOT NULL DEFAULT 'manager',
+            decision TEXT NOT NULL,
+            options_json TEXT NOT NULL,
+            context_summary TEXT DEFAULT '',
+            winning_option TEXT DEFAULT '',
+            vote_tally_json TEXT NOT NULL DEFAULT '{}',
+            avg_scores_json TEXT NOT NULL DEFAULT '{}',
+            hard_blocked INTEGER NOT NULL DEFAULT 0,
+            hard_block_reasons_json TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'completed',
+            tokens_used INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            completed_at TEXT NOT NULL
+        )
+        """
+    )
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS quorum_votes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            quorum_id TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            agent_name TEXT NOT NULL,
+            vote TEXT NOT NULL,
+            scores_json TEXT NOT NULL DEFAULT '{}',
+            key_insight TEXT DEFAULT '',
+            caveat TEXT DEFAULT '',
+            hard_block INTEGER NOT NULL DEFAULT 0,
+            abstain INTEGER NOT NULL DEFAULT 0,
+            raw_response TEXT DEFAULT '',
+            tokens_used INTEGER NOT NULL DEFAULT 0,
+            latency_ms INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (quorum_id) REFERENCES quorum_sessions(quorum_id)
+        )
+        """
+    )
+
     conn.commit()
     conn.close()
 
@@ -2560,6 +2604,168 @@ def delete_action_task(task_id: str) -> bool:
     conn.commit()
     conn.close()
     return deleted
+
+
+def save_quorum_session(session: Dict[str, Any], votes: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Persists a quorum session and all individual agent votes into SQLite."""
+    init_store()
+    now = datetime.utcnow().isoformat() + "Z"
+    quorum_id = str(session["quorum_id"])
+    created_at = str(session.get("created_at") or now)
+    completed_at = str(session.get("completed_at") or now)
+
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT OR REPLACE INTO quorum_sessions (
+            quorum_id, task_id, initiated_by, decision, options_json,
+            context_summary, winning_option, vote_tally_json, avg_scores_json,
+            hard_blocked, hard_block_reasons_json, status, tokens_used,
+            created_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            quorum_id,
+            str(session.get("task_id") or ""),
+            str(session.get("initiated_by") or "manager"),
+            str(session.get("decision") or ""),
+            json.dumps(session.get("options") or []),
+            str(session.get("context_summary") or "")[:2000],
+            str(session.get("winning_option") or ""),
+            json.dumps(session.get("vote_tally") or {}),
+            json.dumps(session.get("avg_scores") or {}),
+            1 if session.get("hard_blocked") else 0,
+            json.dumps(session.get("hard_block_reasons") or []),
+            str(session.get("status") or "completed"),
+            int(session.get("tokens_used") or 0),
+            created_at,
+            completed_at,
+        ),
+    )
+    cur.execute("DELETE FROM quorum_votes WHERE quorum_id = ?", (quorum_id,))
+    for v in votes:
+        cur.execute(
+            """
+            INSERT INTO quorum_votes (
+                quorum_id, agent_id, agent_name, vote, scores_json,
+                key_insight, caveat, hard_block, abstain, raw_response,
+                tokens_used, latency_ms, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                quorum_id,
+                str(v.get("agent_id") or ""),
+                str(v.get("agent_name") or ""),
+                str(v.get("vote") or "ABSTAIN"),
+                json.dumps(v.get("scores") or {}),
+                str(v.get("key_insight") or ""),
+                str(v.get("caveat") or ""),
+                1 if v.get("hard_block") else 0,
+                1 if v.get("abstain") else 0,
+                str(v.get("raw_response") or "")[:4000],
+                int(v.get("tokens_used") or 0),
+                int(v.get("latency_ms") or 0),
+                str(v.get("created_at") or completed_at),
+            ),
+        )
+    conn.commit()
+    conn.close()
+    return {**session, "created_at": created_at, "completed_at": completed_at, "votes": votes}
+
+
+def _row_to_quorum_session(row: tuple) -> Dict[str, Any]:
+    return {
+        "quorum_id": row[0],
+        "task_id": row[1],
+        "initiated_by": row[2],
+        "decision": row[3],
+        "options": json.loads(row[4] or "[]"),
+        "context_summary": row[5],
+        "winning_option": row[6],
+        "vote_tally": json.loads(row[7] or "{}"),
+        "avg_scores": json.loads(row[8] or "{}"),
+        "hard_blocked": bool(row[9]),
+        "hard_block_reasons": json.loads(row[10] or "[]"),
+        "status": row[11],
+        "tokens_used": int(row[12] or 0),
+        "created_at": row[13],
+        "completed_at": row[14],
+    }
+
+
+def list_quorum_sessions(limit: int = 20) -> List[Dict[str, Any]]:
+    init_store()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT quorum_id, task_id, initiated_by, decision, options_json,
+               context_summary, winning_option, vote_tally_json, avg_scores_json,
+               hard_blocked, hard_block_reasons_json, status, tokens_used,
+               created_at, completed_at
+        FROM quorum_sessions
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (max(1, min(int(limit), 100)),),
+    )
+    rows = cur.fetchall()
+    conn.close()
+    return [_row_to_quorum_session(r) for r in rows]
+
+
+def get_quorum_session(quorum_id: str) -> Optional[Dict[str, Any]]:
+    init_store()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT quorum_id, task_id, initiated_by, decision, options_json,
+               context_summary, winning_option, vote_tally_json, avg_scores_json,
+               hard_blocked, hard_block_reasons_json, status, tokens_used,
+               created_at, completed_at
+        FROM quorum_sessions
+        WHERE quorum_id = ?
+        """,
+        (quorum_id,),
+    )
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        return None
+    session = _row_to_quorum_session(row)
+    cur.execute(
+        """
+        SELECT agent_id, agent_name, vote, scores_json, key_insight,
+               caveat, hard_block, abstain, raw_response, tokens_used,
+               latency_ms, created_at
+        FROM quorum_votes
+        WHERE quorum_id = ?
+        ORDER BY id ASC
+        """,
+        (quorum_id,),
+    )
+    vote_rows = cur.fetchall()
+    conn.close()
+    session["votes"] = [
+        {
+            "agent_id": vr[0],
+            "agent_name": vr[1],
+            "vote": vr[2],
+            "scores": json.loads(vr[3] or "{}"),
+            "key_insight": vr[4],
+            "caveat": vr[5],
+            "hard_block": bool(vr[6]),
+            "abstain": bool(vr[7]),
+            "raw_response": vr[8],
+            "tokens_used": int(vr[9] or 0),
+            "latency_ms": int(vr[10] or 0),
+            "created_at": vr[11],
+        }
+        for vr in vote_rows
+    ]
+    return session
 
 
 

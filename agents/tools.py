@@ -1026,6 +1026,36 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "run_quorum",
+            "description": "Triggers the mandatory 15-agent All-Agent Quorum read-only parallel vote for a big decision, persists the tally and all votes in SQLite, and enforces Hard-Block authority for auditor and tax_auditor.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "decision": {
+                        "type": "string",
+                        "description": "Clear statement of the big decision being voted on.",
+                    },
+                    "options": {
+                        "type": "array",
+                        "description": "List of at least 2 concrete options to evaluate.",
+                        "items": {"type": "string"},
+                    },
+                    "context_data": {
+                        "type": "string",
+                        "description": "Relevant facts, evidence, constraints, or trade-offs for voters.",
+                    },
+                    "initiated_by": {
+                        "type": "string",
+                        "description": "Agent ID initiating the quorum (default: manager).",
+                    },
+                },
+                "required": ["decision", "options"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "infra_list_containers",
             "description": "Ian Torres (IT Agent) lists all live Docker containers on Casa-poki with status and health.",
             "parameters": {"type": "object", "properties": {}},

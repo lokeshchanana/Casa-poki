@@ -17,10 +17,12 @@ from state_store import (
     cancel_post_close_drip,
     delete_lesson,
     get_office_floor_state,
+    get_quorum_session,
     get_recent_request_flows,
     get_request_flow_stats,
     get_system_summary,
     init_store,
+    list_quorum_sessions,
 )
 DEFAULT_MODEL = os.environ.get("AGY_MODEL_BALANCED", "gemini-4-hydrogen-medium")
 import vector_memory
@@ -558,6 +560,47 @@ async def webhook_payment_intake(req: Request) -> JSONResponse:
         body = {}
     result = await handle_payment_intake(body)
     return JSONResponse(content=result)
+
+
+class QuorumRunRequest(BaseModel):
+    decision: str
+    options: List[str]
+    context_data: str = ""
+    initiated_by: str = "manager"
+    task_id: Optional[str] = None
+    agent_ids: Optional[List[str]] = None
+    max_concurrency: int = 5
+
+
+@app.post("/api/quorum/run")
+async def api_run_quorum(req: QuorumRunRequest) -> dict:
+    from quorum import run_quorum
+    try:
+        return await run_quorum(
+            decision=req.decision,
+            options=req.options,
+            context_data=req.context_data,
+            initiated_by=req.initiated_by,
+            task_id=req.task_id,
+            agent_ids=req.agent_ids,
+            max_concurrency=req.max_concurrency,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/quorum/sessions")
+def api_list_quorum_sessions(limit: int = 20) -> dict:
+    sessions = list_quorum_sessions(limit=limit)
+    return {"count": len(sessions), "sessions": sessions}
+
+
+@app.get("/api/quorum/sessions/{quorum_id}")
+def api_get_quorum_session(quorum_id: str) -> dict:
+    session = get_quorum_session(quorum_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Quorum session not found")
+    return session
 
 
 @app.post("/webhook/communication-intake")
