@@ -22,6 +22,7 @@ from state_store import (
     get_request_flow_stats,
     get_system_summary,
     init_store,
+    list_discovery_ideas,
     list_quorum_sessions,
 )
 DEFAULT_MODEL = os.environ.get("AGY_MODEL_BALANCED", "gemini-4-hydrogen-medium")
@@ -601,6 +602,87 @@ def api_get_quorum_session(quorum_id: str) -> dict:
     if not session:
         raise HTTPException(status_code=404, detail="Quorum session not found")
     return session
+
+
+class DiscoverySearchRequest(BaseModel):
+    query: str
+    category: str = "all"
+    sources: Optional[List[str]] = None
+    max_results: int = 8
+
+
+class WebsiteInspectRequest(BaseModel):
+    url: str
+    focus: str = "design elements, interactive features, conversion UX, and visual hierarchy"
+    run_vision: bool = True
+
+
+class ReelInspectRequest(BaseModel):
+    url: str = ""
+    local_media_path: str = ""
+    run_vision: bool = True
+
+
+class DiscoveryProposalRequest(BaseModel):
+    title: str
+    target_team: str = "both"
+    category: str = "website_feature"
+    proposal: str
+    source_url: str = ""
+    visual_summary: str = ""
+    visual_artifact_path: str = ""
+    run_quorum_now: bool = True
+
+
+@app.post("/api/discovery/search")
+async def api_discovery_search(req: DiscoverySearchRequest) -> dict:
+    from discovery_tools import discover_web_ideas
+    return await discover_web_ideas(
+        query=req.query,
+        category=req.category,
+        sources=req.sources,
+        max_results=req.max_results,
+    )
+
+
+@app.post("/api/discovery/inspect-website")
+async def api_discovery_inspect_website(req: WebsiteInspectRequest) -> dict:
+    from discovery_tools import inspect_website_visuals
+    return await inspect_website_visuals(url=req.url, focus=req.focus, run_vision=req.run_vision)
+
+
+@app.post("/api/discovery/inspect-reel")
+async def api_discovery_inspect_reel(req: ReelInspectRequest) -> dict:
+    from discovery_tools import inspect_reel_visuals
+    return await inspect_reel_visuals(
+        url=req.url,
+        local_media_path=req.local_media_path,
+        run_vision=req.run_vision,
+    )
+
+
+@app.post("/api/discovery/propose")
+async def api_discovery_propose(req: DiscoveryProposalRequest) -> dict:
+    from discovery_tools import submit_discovery_for_quorum
+    try:
+        return await submit_discovery_for_quorum(
+            title=req.title,
+            target_team=req.target_team,
+            category=req.category,
+            proposal=req.proposal,
+            source_url=req.source_url,
+            visual_summary=req.visual_summary,
+            visual_artifact_path=req.visual_artifact_path,
+            run_quorum_now=req.run_quorum_now,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/discovery/ideas")
+def api_list_discovery_ideas(target_team: Optional[str] = None, limit: int = 25) -> dict:
+    ideas = list_discovery_ideas(target_team=target_team, limit=limit)
+    return {"count": len(ideas), "ideas": ideas}
 
 
 @app.post("/webhook/communication-intake")

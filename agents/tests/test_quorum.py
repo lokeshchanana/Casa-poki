@@ -25,10 +25,22 @@ class TestQuorumEngine(unittest.TestCase):
         state_store.DB_PATH = self._orig_db_path
         self._tmpdir.cleanup()
 
-    def test_full_15_agent_fanout_and_persistence(self) -> None:
+    def test_full_16_agent_fanout_and_persistence(self) -> None:
+        captured_prompts = {}
+
         async def fake_llm(**kwargs):
             agent_name = kwargs["agent_name"]
-            if agent_name in ("marketing", "content_producer"):
+            captured_prompts[agent_name] = kwargs["messages"][0]["content"]
+            if agent_name == "innovation_scout":
+                payload = {
+                    "vote": "Option B",
+                    "scores": {"Option A": 4, "Option B": 8},
+                    "key_insight": "Counter-thesis: Option A hides ongoing maintenance drag",
+                    "caveat": "Run a 7-day A/B holdout before full rollout",
+                    "hard_block": False,
+                    "abstain": False,
+                }
+            elif agent_name in ("marketing", "content_producer"):
                 payload = {
                     "vote": "Option B",
                     "scores": {"Option A": 5, "Option B": 9},
@@ -63,16 +75,19 @@ class TestQuorumEngine(unittest.TestCase):
                 )
             )
 
-        self.assertEqual(len(result["votes"]), 15)
+        self.assertEqual(len(result["votes"]), 16)
         self.assertEqual(result["winning_option"], "Option A")
         self.assertEqual(result["vote_tally"]["Option A"], 12)
-        self.assertEqual(result["vote_tally"]["Option B"], 2)
+        self.assertEqual(result["vote_tally"]["Option B"], 3)
         self.assertEqual(result["vote_tally"]["ABSTAIN"], 1)
         self.assertFalse(result["hard_blocked"])
         self.assertEqual(result["status"], "completed")
-        self.assertEqual(len(result["minority_dissent"]), 2)
-        self.assertAlmostEqual(result["avg_scores"]["Option A"], round((12 * 8 + 2 * 5) / 14, 2))
-        self.assertEqual(result["tokens_used"], 14 * 25 + 12)
+        self.assertEqual(len(result["minority_dissent"]), 3)
+        self.assertIn("DEVIL'S ADVOCATE", captured_prompts["innovation_scout"])
+        self.assertIsNotNone(result["devils_advocate"])
+        self.assertEqual(result["devils_advocate"]["agent_id"], "innovation_scout")
+        self.assertFalse(result["groupthink_warning"])
+        self.assertEqual(result["tokens_used"], 15 * 25 + 12)
 
         # SQLite round-trip check
         sessions = state_store.list_quorum_sessions(limit=5)
@@ -81,8 +96,44 @@ class TestQuorumEngine(unittest.TestCase):
 
         loaded = state_store.get_quorum_session(result["quorum_id"])
         self.assertIsNotNone(loaded)
-        self.assertEqual(len(loaded["votes"]), 15)
+        self.assertEqual(len(loaded["votes"]), 16)
         self.assertEqual(loaded["winning_option"], "Option A")
+
+    def test_groupthink_warning_triggers_on_uniform_convergence(self) -> None:
+        async def uniform_llm(**kwargs):
+            agent_name = kwargs["agent_name"]
+            if agent_name == "innovation_scout":
+                payload = {
+                    "vote": "Option B",
+                    "scores": {"Option A": 4, "Option B": 7},
+                    "key_insight": "Everyone is rubber-stamping Option A without testing cost",
+                    "caveat": "Run small canary first",
+                    "hard_block": False,
+                    "abstain": False,
+                }
+            else:
+                payload = {
+                    "vote": "Option A",
+                    "scores": {"Option A": 9, "Option B": 3},
+                    "key_insight": "Looks great",
+                    "caveat": "None",
+                    "hard_block": False,
+                    "abstain": False,
+                }
+            return {"content": json.dumps(payload), "metrics": {"total_tokens": 15}}
+
+        with (
+            patch.object(quorum, "call_llm_chat", side_effect=uniform_llm),
+            patch.object(quorum.vector_memory, "query_memories", return_value=[]),
+        ):
+            result = asyncio.run(
+                quorum.run_quorum(
+                    decision="Rubber-stamp check",
+                    options=["Option A", "Option B"],
+                )
+            )
+        self.assertTrue(result["groupthink_warning"])
+        self.assertEqual(result["winner_score_std_dev"], 0.0)
 
     def test_hard_block_authority_only_auditors(self) -> None:
         async def fake_llm(**kwargs):

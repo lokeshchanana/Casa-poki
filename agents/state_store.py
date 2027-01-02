@@ -454,6 +454,26 @@ def init_store() -> None:
         """
     )
 
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS discovery_ideas (
+            idea_id TEXT PRIMARY KEY,
+            discovered_by TEXT NOT NULL DEFAULT 'innovation_scout',
+            target_team TEXT NOT NULL DEFAULT 'both',
+            category TEXT NOT NULL DEFAULT 'website_feature',
+            title TEXT NOT NULL,
+            source_url TEXT DEFAULT '',
+            visual_summary TEXT DEFAULT '',
+            visual_artifact_path TEXT DEFAULT '',
+            proposal TEXT NOT NULL,
+            quorum_id TEXT DEFAULT '',
+            decision TEXT NOT NULL DEFAULT 'pending',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+
     conn.commit()
     conn.close()
 
@@ -1334,6 +1354,15 @@ OFFICE_PERSONAS = [
         "avatar": "📍",
         "color": "emerald",
         "default_activity": "Staging UTM-tagged GBP Drive updates & drafting review replies",
+    },
+    {
+        "id": "innovation_scout",
+        "name": "Mateo Cruz",
+        "role": "Innovation Scout, Visual Trends Analyst & Quorum Devil's Advocate",
+        "station": "Discovery Lab & Red-Team Desk (SEO + Social)",
+        "avatar": "🔭",
+        "color": "indigo",
+        "default_activity": "Scouting web UX, tools & viral Reels visually and red-teaming quorum votes",
     },
 ]
 
@@ -2781,6 +2810,96 @@ def get_quorum_session(quorum_id: str) -> Optional[Dict[str, Any]]:
         for vr in vote_rows
     ]
     return session
+
+
+def save_discovery_idea(idea: Dict[str, Any]) -> Dict[str, Any]:
+    """Inserts or updates a discovery idea proposed by innovation_scout."""
+    init_store()
+    now = datetime.utcnow().isoformat() + "Z"
+    idea_id = str(idea["idea_id"])
+    created_at = str(idea.get("created_at") or now)
+    updated_at = now
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT OR REPLACE INTO discovery_ideas (
+            idea_id, discovered_by, target_team, category, title, source_url,
+            visual_summary, visual_artifact_path, proposal, quorum_id,
+            decision, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            idea_id,
+            str(idea.get("discovered_by") or "innovation_scout"),
+            str(idea.get("target_team") or "both"),
+            str(idea.get("category") or "website_feature"),
+            str(idea.get("title") or ""),
+            str(idea.get("source_url") or ""),
+            str(idea.get("visual_summary") or "")[:4000],
+            str(idea.get("visual_artifact_path") or ""),
+            str(idea.get("proposal") or "")[:6000],
+            str(idea.get("quorum_id") or ""),
+            str(idea.get("decision") or "pending"),
+            created_at,
+            updated_at,
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return {**idea, "created_at": created_at, "updated_at": updated_at}
+
+
+def list_discovery_ideas(target_team: Optional[str] = None, limit: int = 25) -> List[Dict[str, Any]]:
+    init_store()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    lim = max(1, min(int(limit), 100))
+    if target_team and target_team.strip().lower() in ("seo", "social", "both"):
+        cur.execute(
+            """
+            SELECT idea_id, discovered_by, target_team, category, title, source_url,
+                   visual_summary, visual_artifact_path, proposal, quorum_id,
+                   decision, created_at, updated_at
+            FROM discovery_ideas
+            WHERE target_team = ? OR target_team = 'both'
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (target_team.strip().lower(), lim),
+        )
+    else:
+        cur.execute(
+            """
+            SELECT idea_id, discovered_by, target_team, category, title, source_url,
+                   visual_summary, visual_artifact_path, proposal, quorum_id,
+                   decision, created_at, updated_at
+            FROM discovery_ideas
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (lim,),
+        )
+    rows = cur.fetchall()
+    conn.close()
+    return [
+        {
+            "idea_id": r[0],
+            "discovered_by": r[1],
+            "target_team": r[2],
+            "category": r[3],
+            "title": r[4],
+            "source_url": r[5],
+            "visual_summary": r[6],
+            "visual_artifact_path": r[7],
+            "proposal": r[8],
+            "quorum_id": r[9],
+            "decision": r[10],
+            "created_at": r[11],
+            "updated_at": r[12],
+        }
+        for r in rows
+    ]
 
 
 

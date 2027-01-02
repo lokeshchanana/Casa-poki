@@ -13,4 +13,6 @@ edge-tts>=6.1.12
 numpy>=1.26.0
 python-multipart>=0.0.9
 playwright>=1.48.0
+ddgs>=7.0.0
+yt-dlp>=2025.1.0
 

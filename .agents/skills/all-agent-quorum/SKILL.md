@@ -1,15 +1,15 @@
 ---
 name: all-agent-quorum
 description: >-
-  Mandatory 15-agent All-Agent Quorum protocol for big decisions across Casa-poki
-  and Antigravity. Whenever any agent faces a high-impact decision, all 15
-  OFFICE_PERSONAS agents vote in parallel so a good point can come from anyone
-  and overall output quality improves.
+  Mandatory 16-agent All-Agent Quorum protocol for big decisions across Casa-poki
+  and Antigravity. Whenever any agent faces a high-impact decision, all 16
+  OFFICE_PERSONAS agents vote in parallel (with Mateo Cruz as designated Devil's
+  Advocate to prevent groupthink) so overall output quality improves.
 ---
 
 # All-Agent Quorum Protocol (Big Decisions)
 
-Every big decision made by any agent activates a **full 15-agent quorum**. A great insight or catch can come from anyone—regardless of department—so all agents participate to maximize overall output quality.
+Every big decision made by any agent activates a **full 16-agent quorum**. A great insight or catch can come from anyone—regardless of department—and **Mateo Cruz (`innovation_scout`)** holds the designated **Devil's Advocate** seat to structurally combat groupthink.
 
 ## 1. When to Activate (Big Decision Triggers)
 Activate the quorum before committing to:
@@ -21,8 +21,8 @@ Activate the quorum before committing to:
 
 *Skip the quorum for routine status checks, typo fixes, single-file bugfixes, or pre-approved step-by-step execution.*
 
-## 2. Full 15-Agent Quorum Roster
-Run **all 15** agents from `OFFICE_PERSONAS` in parallel:
+## 2. Full 16-Agent Quorum Roster
+Run **all 16** agents from `OFFICE_PERSONAS` in parallel:
 1. `it` — **Ian Torres** (IT Systems & Infrastructure Guardian)
 2. `auditor` — **Audrey Chen** (Quality Assurance & Compliance Auditor)
 3. `trainer` — **Elena Vance** (Agent Learning & Skill Trainer)
@@ -38,6 +38,7 @@ Run **all 15** agents from `OFFICE_PERSONAS` in parallel:
 13. `social_ops` — **Priya Nair** (Social Analytics, Cadence & Approval Desk)
 14. `seo_strategist` — **Samira Patel** (Technical & On-Page SEO Lead)
 15. `gbp_local` — **Noah Lindqvist** (Drive-Assisted GBP & Local Pack Manager)
+16. `innovation_scout` — **Mateo Cruz** (Innovation Scout, Visual Trends Analyst & **Designated Devil's Advocate**)
 
 ## 3. Parallel Voting Format & Synthesis
 Each agent inspects the actual evidence/artifacts (read-only) and returns a compact vote (`<100 words`):
@@ -47,6 +48,7 @@ Each agent inspects the actual evidence/artifacts (read-only) and returns a comp
 - **One Caveat / Risk:** Mitigation or trade-off to watch before shipping
 
 ### Decision Rules
-- **Final Tally:** Report vote counts, average scores, winning option, and **all surfaced caveats / minority dissent** (never bury a sharp minority catch).
+- **Final Tally:** Report vote counts, average scores, winning option, **Mateo Cruz's Devil's Advocate counter-thesis**, any `groupthink_warning`, and **all surfaced caveats / minority dissent** (never bury a sharp minority catch).
+- **Anti-Groupthink Gate:** `innovation_scout` (**Mateo Cruz**) MUST challenge the consensus/default choice and steelman the opposing case. If all other voters converge on one option with low score variance (`std_dev < 0.75`), `groupthink_warning: true` is flagged automatically.
 - **Hard-Block Authority:** `auditor` (**Audrey Chen**) and `tax_auditor` (**Victor Sterling**) flag any safety, privacy, zero-spend/free-tier, legal, or compliance violation as a **Hard Block** before execution.
 - **Durable Learning:** After a quorum sets a reusable precedent, `trainer` (**Elena Vance**) captures the takeaway in agent memory/skills so future decisions compound in quality.

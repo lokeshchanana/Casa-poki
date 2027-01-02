@@ -200,6 +200,17 @@ SPECIALIST_TOOL_MAP: Dict[str, List[str]] = {
         "inspect_artifact",
         "web_search",
     ],
+    "innovation_scout": [
+        "discover_web_ideas",
+        "inspect_website_visuals",
+        "inspect_reel_visuals",
+        "submit_discovery_for_quorum",
+        "run_quorum",
+        "fetch_webpage",
+        "inspect_artifact",
+        "query_memory",
+        "store_memory",
+    ],
 }
 
 DOMAIN_TO_SPECIALIST = {
@@ -207,8 +218,8 @@ DOMAIN_TO_SPECIALIST = {
     "CRM_CONTACTS": ["intake"],
     "FINANCE_ACCOUNTING": ["finance", "tax_auditor"],
     "EMAIL_INBOX": ["mailman", "intake"],
-    "SOCIAL_MEDIA": ["marketing", "social_scout", "avatar_artist", "content_producer", "social_ops"],
-    "SEO_LOCAL": ["seo_strategist", "gbp_local", "marketing", "social_scout"],
+    "SOCIAL_MEDIA": ["marketing", "social_scout", "avatar_artist", "content_producer", "social_ops", "innovation_scout"],
+    "SEO_LOCAL": ["seo_strategist", "gbp_local", "marketing", "social_scout", "innovation_scout"],
     "REAL_ESTATE_CMA": ["cma", "marketing"],
     "HOME_ASSISTANT": ["homeassistant"],
     "QUALITY_TRAINING": ["auditor", "trainer"],

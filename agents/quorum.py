@@ -1,16 +1,19 @@
 """
 All-Agent Quorum Execution Engine for Casa-poki agent-hub.
 
-Runs a read-only parallel vote across all 15 OFFICE_PERSONAS specialists
+Runs a read-only parallel vote across all 16 OFFICE_PERSONAS specialists
 (bounded by a semaphore), enforces Hard-Block authority for `auditor`
-(Audrey Chen) and `tax_auditor` (Victor Sterling), tallies votes and
-average scores, preserves minority dissent/caveats, and persists every
-session + individual vote in SQLite (`agent_system.db`).
+(Audrey Chen) and `tax_auditor` (Victor Sterling), assigns a dedicated
+Devil's Advocate (`innovation_scout` — Mateo Cruz) to combat groupthink,
+flags low-variance unanimous convergence with `groupthink_warning`,
+tallies votes and average scores, preserves minority dissent/caveats,
+and persists every session + individual vote in SQLite (`agent_system.db`).
 """
 
 import asyncio
 import json
 import logging
+import math
 import re
 import time
 import uuid
@@ -24,6 +27,7 @@ import vector_memory
 logger = logging.getLogger("quorum")
 
 HARD_BLOCK_AGENTS = frozenset({"auditor", "tax_auditor"})
+DEVILS_ADVOCATE_AGENT_ID = "innovation_scout"
 _JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
@@ -90,7 +94,9 @@ async def _collect_single_vote(
     agent_id = persona["id"]
     agent_name = persona["name"]
     role = persona.get("role", "")
+    station = persona.get("station", "")
     can_hard_block = agent_id in HARD_BLOCK_AGENTS
+    is_devils_advocate = agent_id == DEVILS_ADVOCATE_AGENT_ID
 
     async with semaphore:
         start_ts = time.time()
@@ -102,7 +108,7 @@ async def _collect_single_vote(
 
         scoped_lessons = [
             l["rule"]
-            for l in get_lessons()
+            for l in get_lessons(agent_name=agent_id)
             if l.get("agent_name") in (agent_id, "global", "all")
         ][:3]
         lessons_str = ("\nScoped Rules:\n" + "\n".join(f"- {r}" for r in scoped_lessons)) if scoped_lessons else ""
@@ -115,17 +121,38 @@ async def _collect_single_vote(
             else "\nSet \"hard_block\": false (only Auditor and Tax Auditor may issue hard blocks)."
         )
 
+        if is_devils_advocate:
+            role_directive = (
+                "\nMANDATORY DEVIL'S ADVOCATE ROLE (ANTI-GROUPTHINK):\n"
+                "- Your job is NOT to agree with the crowd or rubber-stamp the safest-sounding option.\n"
+                "- Explicitly attack the leading/default assumption, steelman the strongest opposing case, "
+                "and call out shiny-object syndrome, vanity metrics, hidden maintenance/LCP/token costs, "
+                "or confirmation bias in the framing.\n"
+                "- Even if you lean toward one option, your `key_insight` MUST state the sharpest counter-thesis "
+                "the rest of the team is likely overlooking, and your `caveat` MUST propose the smallest reversible "
+                "test or falsification check."
+            )
+        else:
+            role_directive = (
+                f"\nINDEPENDENT DOMAIN LENS ({station or role}):\n"
+                "- Evaluate strictly through YOUR station's concrete constraints, costs, and trade-offs — "
+                "do NOT mimic generic consensus or hand out default 9/10 scores.\n"
+                "- Penalize unproven assumptions, maintenance drag, or off-brand bloat honestly. "
+                "Disagreeing with the framing is encouraged whenever your domain evidence warrants it."
+            )
+
         system_prompt = (
-            f"You are {agent_name}, {role} in the Casa-poki 15-agent All-Agent Quorum.\n"
+            f"You are {agent_name}, {role} in the Casa-poki 16-agent All-Agent Quorum.\n"
             f"This is a READ-ONLY voting turn. Do not propose calling mutation tools.\n"
+            f"{role_directive}\n"
             f"{lessons_str}\nRelevant Memory:\n{mem_str}\n"
             f"{hard_block_note}\n"
             "Return ONLY a valid JSON object matching this exact schema:\n"
             "{\n"
             '  "vote": "<exact option string or ABSTAIN>",\n'
             '  "scores": {"<option>": 0-10},\n'
-            '  "key_insight": "<concise evidence-based catch under 35 words>",\n'
-            '  "caveat": "<one risk or mitigation under 25 words>",\n'
+            '  "key_insight": "<concise evidence-based catch under 40 words>",\n'
+            '  "caveat": "<one concrete risk or falsification test under 30 words>",\n'
             '  "hard_block": false,\n'
             '  "abstain": false\n'
             "}"
@@ -136,7 +163,7 @@ async def _collect_single_vote(
             f"Decision: {decision}\n"
             f"Options:\n{options_str}\n"
             f"Context:\n{context_data or '(none provided)'}\n\n"
-            "Cast your vote strictly as JSON."
+            "Cast your independent vote strictly as JSON."
         )
 
         try:
@@ -148,8 +175,8 @@ async def _collect_single_vote(
                     {"role": "user", "content": user_prompt},
                 ],
                 tools=None,
-                max_tokens=350,
-                temperature=0.1,
+                max_tokens=380,
+                temperature=0.45 if is_devils_advocate else 0.35,
                 model_tier="fast",
             )
             raw_text = (resp.get("content") or "").strip()
@@ -262,6 +289,42 @@ def compute_quorum_tally(options: List[str], votes: List[Dict[str, Any]]) -> Dic
         if v.get("caveat")
     ]
 
+    devils_advocate = None
+    for v in votes:
+        if v.get("agent_id") == DEVILS_ADVOCATE_AGENT_ID:
+            devils_advocate = {
+                "agent_id": v["agent_id"],
+                "agent_name": v["agent_name"],
+                "vote": v["vote"],
+                "scores": v.get("scores") or {},
+                "counter_thesis": v.get("key_insight") or "",
+                "falsification_test": v.get("caveat") or "",
+            }
+            break
+
+    # Detect groupthink: all non-devil's-advocate non-abstain voters pick the exact same
+    # option AND their scores for the winning option have std_dev < 0.75.
+    regular_voters = [
+        v for v in votes
+        if not v.get("abstain") and v.get("agent_id") != DEVILS_ADVOCATE_AGENT_ID
+    ]
+    regular_choices = {v.get("vote") for v in regular_voters}
+    win_scores = [
+        float((v.get("scores") or {}).get(winning_option))
+        for v in regular_voters
+        if winning_option in (v.get("scores") or {})
+    ]
+    win_std = 0.0
+    if len(win_scores) >= 2:
+        mean_w = sum(win_scores) / len(win_scores)
+        win_std = round(math.sqrt(sum((x - mean_w) ** 2 for x in win_scores) / len(win_scores)), 3)
+
+    groupthink_warning = (
+        len(regular_voters) >= 4
+        and len(regular_choices) == 1
+        and (len(win_scores) < 2 or win_std < 0.75)
+    )
+
     return {
         "winning_option": winning_option,
         "vote_tally": vote_tally,
@@ -271,6 +334,9 @@ def compute_quorum_tally(options: List[str], votes: List[Dict[str, Any]]) -> Dic
         "status": status,
         "minority_dissent": minority_dissent,
         "caveats": caveats,
+        "devils_advocate": devils_advocate,
+        "groupthink_warning": groupthink_warning,
+        "winner_score_std_dev": win_std,
     }
 
 
@@ -308,7 +374,7 @@ async def run_quorum(
     if not roster:
         raise ValueError("no matching agents found in OFFICE_PERSONAS")
 
-    semaphore = asyncio.Semaphore(max(1, min(int(max_concurrency), 15)))
+    semaphore = asyncio.Semaphore(max(1, min(int(max_concurrency), 16)))
     votes = await asyncio.gather(
         *[
             _collect_single_vote(
@@ -349,6 +415,9 @@ async def run_quorum(
     saved = save_quorum_session(session, list(votes))
     saved["minority_dissent"] = tally["minority_dissent"]
     saved["caveats"] = tally["caveats"]
+    saved["devils_advocate"] = tally["devils_advocate"]
+    saved["groupthink_warning"] = tally["groupthink_warning"]
+    saved["winner_score_std_dev"] = tally["winner_score_std_dev"]
 
     try:
         log_audit_result(

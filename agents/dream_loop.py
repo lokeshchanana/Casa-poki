@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
 from llm_gateway import call_llm_chat
-from state_store import DB_PATH, log_request_flow, upsert_action_task
+from state_store import DB_PATH, OFFICE_PERSONAS, log_request_flow, upsert_action_task
 import vector_memory
 
 logger = logging.getLogger("dream_loop")
@@ -82,6 +82,7 @@ _AGENT_ID_ALIASES: Dict[str, str] = {
     "nadia kapoor": "avatar_artist",
     "samira patel": "seo_strategist",
     "noah lindqvist": "gbp_local",
+    "mateo cruz": "innovation_scout",
     "marcus vance": "manager",
 }
 
@@ -495,7 +496,7 @@ def _check_post_run_invariants(perm_lessons_before: int) -> List[str]:
         total_dream_lessons = int(
             sconn.execute("SELECT COUNT(*) FROM agent_lessons WHERE source = 'dream_loop'").fetchone()[0]
         )
-        if total_dream_lessons > 15 * MAX_DREAM_LESSONS_PER_AGENT:
+        if total_dream_lessons > len(OFFICE_PERSONAS) * MAX_DREAM_LESSONS_PER_AGENT:
             violations.append(f"total_dream_lessons_high:{total_dream_lessons}")
     finally:
         sconn.close()

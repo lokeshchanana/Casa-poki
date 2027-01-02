@@ -35,6 +35,6 @@
 - **Automatic Free Fallback:** When either provider reaches its daily or monthly cap (or is rate-limited), immediately bypass the paid API and fall back to free Google-grounded `agy` `search_web` + Google News RSS.
 
 ## 6. Mandatory All-Agent Quorum for Big Decisions
-- Whenever any agent needs to make a **big decision** (tool/vendor/platform choices, architecture/infra/security/schema changes, major client-facing campaigns or brand shifts, financial/tax policies, pricing/offers, high-stakes SEO/GBP pivots, or irreversible external actions), activate the **full 15-agent quorum** defined in `.agents/skills/all-agent-quorum/SKILL.md`.
-- Every agent in `OFFICE_PERSONAS` participates in parallel—because a good point can come from anyone—with the goal of raising overall output quality through better decisions.
-- Report the vote tally, average scores, winning option, minority dissent, and key caveats before proceeding. `auditor` (Audrey Chen) and `tax_auditor` (Victor Sterling) retain Hard-Block authority for safety, cost, legal, and compliance risks.
+- Whenever any agent needs to make a **big decision** (tool/vendor/platform choices, architecture/infra/security/schema changes, major client-facing campaigns or brand shifts, financial/tax policies, pricing/offers, high-stakes SEO/GBP pivots, new discovered features/formats, or irreversible external actions), activate the **full 16-agent quorum** defined in `.agents/skills/all-agent-quorum/SKILL.md`.
+- Every agent in `OFFICE_PERSONAS` participates in parallel—with `innovation_scout` (**Mateo Cruz**) holding the mandatory **Devil's Advocate** seat to challenge consensus and prevent groupthink.
+- Report the vote tally, average scores, winning option, Mateo's Devil's Advocate counter-thesis, any `groupthink_warning`, minority dissent, and key caveats before proceeding. `auditor` (Audrey Chen) and `tax_auditor` (Victor Sterling) retain Hard-Block authority for safety, cost, legal, and compliance risks.

@@ -1027,7 +1027,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "run_quorum",
-            "description": "Triggers the mandatory 15-agent All-Agent Quorum read-only parallel vote for a big decision, persists the tally and all votes in SQLite, and enforces Hard-Block authority for auditor and tax_auditor.",
+            "description": "Triggers the mandatory 16-agent All-Agent Quorum read-only parallel vote (including Mateo Cruz as Devil's Advocate and groupthink detection), persists the tally and all votes in SQLite, and enforces Hard-Block authority for auditor and tax_auditor.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1050,6 +1050,71 @@ TOOL_SCHEMAS = [
                     },
                 },
                 "required": ["decision", "options"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "discover_web_ideas",
+            "description": "Mateo Cruz (innovation_scout) searches free, zero-spend sources (DuckDuckGo, Hacker News, Reddit public JSON, design/SEO/social RSS) for new web features, UI design elements, tools, and viral social/reel formats without using Tavily or Brave.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Discovery search topic or trend query."},
+                    "category": {"type": "string", "description": "One of: all, seo, social, design, tools."},
+                    "max_results": {"type": "integer", "description": "Max items per source (default 8)."},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_website_visuals",
+            "description": "Mateo Cruz captures desktop & mobile screenshots of a public website via Playwright+Chromium, extracts DOM typography/colors/CTAs, and runs multimodal vision analysis.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "Public http/https URL to visually inspect."},
+                    "focus": {"type": "string", "description": "Visual or UX aspect to focus the critique on."},
+                },
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_reel_visuals",
+            "description": "Mateo Cruz dissects a public Instagram Reel, TikTok, or YouTube Short (or local MP4/image) into a 6-frame storyboard via yt-dlp+ffmpeg and runs multimodal vision analysis on hook, overlays, and pacing.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "Public Reel/TikTok/Short URL."},
+                    "local_media_path": {"type": "string", "description": "Optional local MP4 or image path."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "submit_discovery_for_quorum",
+            "description": "Saves Mateo Cruz's discovered idea and runs a 16-agent quorum voting strictly on: Implement in full, Implement partially, or Do not implement.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Short descriptive title of the discovered idea."},
+                    "target_team": {"type": "string", "description": "seo, social, or both."},
+                    "category": {"type": "string", "description": "website_feature, design_element, tool, social_format, or viral_reel."},
+                    "proposal": {"type": "string", "description": "Concrete proposal explaining what to build/adopt and why."},
+                    "source_url": {"type": "string", "description": "Reference URL where the idea was found."},
+                    "visual_summary": {"type": "string", "description": "Summary of visual teardown findings."},
+                    "visual_artifact_path": {"type": "string", "description": "Path to saved screenshot or storyboard PNG."},
+                },
+                "required": ["title", "target_team", "category", "proposal"],
             },
         },
     },
@@ -2837,6 +2902,59 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         elif name == "infra_restart_container":
             from infra_tools import restart_container
             res = restart_container(args.get("container_name", ""))
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
+            return res
+
+        elif name == "run_quorum":
+            from quorum import run_quorum
+            res = await run_quorum(
+                decision=args.get("decision", ""),
+                options=args.get("options") or [],
+                context_data=args.get("context_data", ""),
+                initiated_by=args.get("initiated_by", "manager"),
+            )
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
+            return res
+
+        elif name == "discover_web_ideas":
+            from discovery_tools import discover_web_ideas
+            res = await discover_web_ideas(
+                query=args.get("query", ""),
+                category=args.get("category", "all"),
+                max_results=int(args.get("max_results") or 8),
+            )
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
+            return res
+
+        elif name == "inspect_website_visuals":
+            from discovery_tools import inspect_website_visuals
+            res = await inspect_website_visuals(
+                url=args.get("url", ""),
+                focus=args.get("focus", "design elements, interactive features, conversion UX, and visual hierarchy"),
+            )
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
+            return res
+
+        elif name == "inspect_reel_visuals":
+            from discovery_tools import inspect_reel_visuals
+            res = await inspect_reel_visuals(
+                url=args.get("url", ""),
+                local_media_path=args.get("local_media_path", ""),
+            )
+            res["duration_ms"] = int((time.time() - start_ts) * 1000)
+            return res
+
+        elif name == "submit_discovery_for_quorum":
+            from discovery_tools import submit_discovery_for_quorum
+            res = await submit_discovery_for_quorum(
+                title=args.get("title", ""),
+                target_team=args.get("target_team", "both"),
+                category=args.get("category", "website_feature"),
+                proposal=args.get("proposal", ""),
+                source_url=args.get("source_url", ""),
+                visual_summary=args.get("visual_summary", ""),
+                visual_artifact_path=args.get("visual_artifact_path", ""),
+            )
             res["duration_ms"] = int((time.time() - start_ts) * 1000)
             return res
 
