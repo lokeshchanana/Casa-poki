@@ -37,6 +37,25 @@ export default function MarketPage() {
   <p>For buyers and investors evaluating North Sound lots, buildable land, and infill opportunities across Snohomish County, we analyze zoning feasibility, utility/septic constraints, and transit-oriented appreciation near Lynnwood, Bothell, and Everett.</p>
 </div>
 
+            <div className="mt-8 p-6 bg-white dark:bg-charcoal-dark border border-silver/30">
+              <h2 className="text-2xl font-serif font-bold text-charcoal dark:text-silver mb-3">
+                North Sound Investment Property &amp; Infill Guide
+              </h2>
+              <p className="text-sm text-charcoal-light dark:text-silver-dark leading-relaxed mb-4">
+                If you are evaluating a <strong>North Sound investment property</strong>, Snohomish County offers
+                stronger rent-to-price ratios than core Seattle or Bellevue—across single-family rentals with ADU
+                upside, duplexes/fourplexes near I-5, and buildable transit-oriented infill parcels along the Link
+                Light Rail spine. Explore our dedicated local guides for{' '}
+                <a href="/cities/lynnwood" className="underline hover:text-charcoal dark:hover:text-silver font-medium">
+                  Lynnwood real estate
+                </a>{' '}
+                and{' '}
+                <a href="/cities/bothell" className="underline hover:text-charcoal dark:hover:text-silver font-medium">
+                  Bothell real estate
+                </a>.
+              </p>
+            </div>
+
             
             <MarketSourcesCard sources={SOURCES} className="mt-8" />
 

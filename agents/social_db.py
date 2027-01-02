@@ -714,7 +714,6 @@ def _seed_default_cadence() -> None:
             ("instagram_post", "Fri", "12:00", "ig_reminder_engagement", "4:5 Humor / Loki & Poki / Western WA Local Update", "real_photo", 0.83, "Gap-filler engagement post (far and few in-between) only when weekly IG count < 2-3."),
             ("twitter", "Daily", "08:30", "market_update", "Fluid RSS-Verified Market & Rate Commentary (Text or Visual)", "text_only", 0.90, "Team decides volume (0 to many/day, spaced >=60m) & text vs image based on fresh vetted WA RSS."),
             ("twitter", "Daily", "15:30", "market_update", "Afternoon County / Policy / Rate Pulse (Text or Chart)", "text_only", 0.85, "Second RSS Editorial Council sweep; cites verified publication + date."),
-            ("gbp_post", "On-Demand", "09:00", "local_seo_gbp", "4:3 Local SEO Update -> Google Drive Drop", "real_photo", 0.82, "On-demand hyper-local WA city update exported to Google Drive for Gemini Web."),
         ]
         for plat, dow, tpt, pil, fmt, vmode, conf, rat in baseline:
             c.execute(

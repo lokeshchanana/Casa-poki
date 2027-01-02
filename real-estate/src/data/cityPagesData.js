@@ -88,7 +88,8 @@ export const CITY_PAGES_DATA = {
     overview: [
       'As the global headquarters of Microsoft and a major hub for SpaceX, Nintendo, and Meta Reality Labs, Redmond experiences relentless housing demand from relocating engineers, product leaders, and executives.',
       'Neighborhoods like Education Hill, Overlake, and Redmond Ridge are served by the Lake Washington School District and feature wooded trails along the Sammamish River and quick access to Lake Sammamish.',
-      'With the Sound Transit 2 Line connecting Redmond Technology Station and Downtown Redmond directly to Bellevue and Seattle, transit-proximate homes and townhomes in Redmond are seeing strong long-term appreciation.'
+      'With the Sound Transit 2 Line connecting Redmond Technology Station and Downtown Redmond directly to Bellevue and Seattle, transit-proximate homes and townhomes in Redmond are seeing strong long-term appreciation.',
+      'Working with a data-driven real estate agent in Redmond, WA helps tech relocation and move-up buyers benchmark Education Hill and Overlake comp velocity, structure RSU-backed jumbo pre-approvals, and navigate pre-inspection decisions with clarity.'
     ],
     resources: [
       { label: 'Sound Transit — East Link / 2 Line', url: 'https://www.soundtransit.org/system-expansion/east-link-extension' },
@@ -135,7 +136,8 @@ export const CITY_PAGES_DATA = {
     commuteHighlights: '10–15 minutes to Bellevue via I-405 and 15–20 minutes to Downtown Seattle via I-5 / Rainier Ave.',
     overview: [
       'Positioned at the southern shore of Lake Washington immediately south of Bellevue and Newcastle, Renton has emerged as the #1 crossover market for Eastside and Seattle buyers seeking more square footage without sacrificing commute times.',
-      'Kennydale and the East Renton Highlands border Bellevue/Issaquah school zones and feature lake views and newer luxury construction, while Fairwood and Talbot Hill offer quiet suburban streets and strong long-term appreciation.'
+      'Kennydale and the East Renton Highlands border Bellevue/Issaquah school zones and feature lake views and newer luxury construction, while Fairwood and Talbot Hill offer quiet suburban streets and strong long-term appreciation.',
+      'As a local real estate agent in Renton, WA, Lokesh helps buyers compare neighborhood pricing against adjacent Bellevue and Newcastle comps, weigh I-405 commute trade-offs, and structure competitive pre-inspected offers.'
     ],
     resources: [
       { label: 'King County Assessor — Property & Tax Records', url: 'https://kingcounty.gov/en/dept/assessor' },

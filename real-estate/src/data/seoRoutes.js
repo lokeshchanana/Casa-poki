@@ -289,9 +289,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/markets/north-sound': {
-    title: 'North Sound Investment Property & Lots | Snohomish WA',
+    title: 'North Sound Investment Property & Homes | Snohomish WA',
     description:
-      'Explore North Sound investment properties, lots & infill homes in Snohomish County (Lynnwood, Bothell, Everett & Marysville) with Lokesh Chanana.',
+      'Analyze North Sound investment properties, duplexes & infill lots in Lynnwood, Bothell & Everett with local broker Lokesh "Loki" Chanana. Book a call.',
     canonical: 'https://lokeshchanana.com/markets/north-sound',
     ogImage: 'https://lokeshchanana.com/hero_north.jpg',
     breadcrumbs: [
@@ -440,9 +440,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/redmond': {
-    title: 'Real Estate Agent in Redmond, WA | Lokesh Chanana',
+    title: 'Real Estate Agent in Redmond, WA | Lokesh "Loki" Chanana',
     description:
-      'Data-driven real estate agent in Redmond, WA for Education Hill, Overlake, Downtown & Redmond Ridge homes and tech relocations — Lokesh Chanana.',
+      'Hiring a real estate agent in Redmond, WA? Get Education Hill & Overlake comp data, RSU jumbo prep & 2 Line tour guidance from Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/cities/redmond',
     ogImage: 'https://lokeshchanana.com/hero_eastside.jpg',
     breadcrumbs: [
@@ -469,9 +469,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/kirkland': {
-    title: 'Kirkland, WA Real Estate Agent & Buyer Broker | Lokesh Chanana',
+    title: 'Kirkland, WA Real Estate Agent | Waterfront & Eastside',
     description:
-      'Kirkland, WA real estate agent & buyer broker for Moss Bay, Houghton, West of Market, Juanita & Totem Lake homes — Lokesh "Loki" Chanana.',
+      'Work with a data-driven Kirkland, WA real estate agent for Moss Bay, Houghton & Juanita homes. Compare comps, DOM & RSU financing with Lokesh Chanana.',
     canonical: 'https://lokeshchanana.com/cities/kirkland',
     ogImage: 'https://lokeshchanana.com/hero_eastside.jpg',
     breadcrumbs: [
@@ -493,9 +493,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/renton': {
-    title: 'Renton, WA Real Estate Agent | Renton Realtor Loki',
+    title: 'Renton, WA Real Estate Agent | Highlands & Kennydale',
     description:
-      'Data-driven Renton, WA real estate agent & Realtor for Renton Highlands, Kennydale, Fairwood & Talbot Hill homes and pricing — Lokesh Chanana.',
+      'Looking for a real estate agent in Renton, WA? Compare Kennydale, Highlands & Fairwood comps vs. Bellevue with broker Lokesh "Loki" Chanana.',
     canonical: 'https://lokeshchanana.com/cities/renton',
     ogImage: 'https://lokeshchanana.com/hero_south.jpg',
     breadcrumbs: [
@@ -594,9 +594,9 @@ export const SEO_ROUTES = {
     ]
   },
   '/cities/bothell': {
-    title: 'Bothell, WA Real Estate Agent & Buyer Broker | Lokesh Chanana',
+    title: 'Bothell, WA Real Estate Agent | Northshore Homes & Comps',
     description:
-      'Bothell WA real estate agent for Canyon Park, North Creek, Downtown Bothell & Northshore School District homes — Lokesh "Loki" Chanana.',
+      'Buying or selling in Bothell, WA? Get Canyon Park, North Creek & Northshore School District pricing data & tour strategy from Lokesh "Loki" Chanana.',
     canonical: 'https://lokeshchanana.com/cities/bothell',
     ogImage: 'https://lokeshchanana.com/hero_north.jpg',
     breadcrumbs: [

@@ -45,10 +45,14 @@ export default function Hero() {
       <div className="absolute inset-0 z-0 overflow-hidden">
         <img
           ref={bgRef}
-          src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2000&q=80"
+          src="/hero-home-1280.webp"
+          srcSet="/hero-home-800.webp 800w, /hero-home-1280.webp 1280w"
+          sizes="100vw"
+          width="1280"
+          height="849"
           alt="Luxury Architecture"
-          fetchpriority="high"
-          decoding="async"
+          fetchPriority="high"
+          decoding="sync"
           className="w-full h-full object-cover opacity-60 dark:opacity-[0.50] grayscale will-change-transform"
           style={{ transform: 'translate3d(0, 0, 0) scale(1.08)' }}
         />
