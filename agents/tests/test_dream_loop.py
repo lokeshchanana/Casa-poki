@@ -121,6 +121,22 @@ class TestDreamLoopTightening(unittest.TestCase):
         self.assertIn("GLOBAL: Never expose secrets", rules)
         self.assertEqual(len(intake_lessons), 2)
 
+    def test_post_run_invariants_detect_cap_breach_and_permanent_drop(self) -> None:
+        conn = sqlite3.connect(state_store.DB_PATH)
+        for i in range(dream_loop.MAX_DREAM_LESSONS_PER_AGENT + 2):
+            conn.execute(
+                "INSERT INTO agent_lessons (agent_name, rule, source, created_at) VALUES (?, ?, ?, datetime('now'))",
+                ("it", f"IMPROVE: Uncapped rule {i} topic {i}", "dream_loop"),
+            )
+        conn.commit()
+        conn.close()
+
+        violations = dream_loop._check_post_run_invariants(
+            perm_lessons_before=dream_loop._count_permanent_lessons() + 1
+        )
+        self.assertTrue(any("permanent_lessons_dropped" in v for v in violations))
+        self.assertTrue(any("lesson_cap_exceeded:it=" in v for v in violations))
+
 
 if __name__ == "__main__":
     unittest.main()

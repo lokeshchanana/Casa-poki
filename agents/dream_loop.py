@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
 from llm_gateway import call_llm_chat
-from state_store import DB_PATH, log_request_flow
+from state_store import DB_PATH, log_request_flow, upsert_action_task
 import vector_memory
 
 logger = logging.getLogger("dream_loop")
@@ -183,12 +183,17 @@ def _collect_daily_audit(hours_back: int = 24) -> Dict[str, Any]:
             ).fetchall()
         ]
 
+        audit_latest_at = conn.execute("SELECT MAX(created_at) FROM audit_logs").fetchone()[0]
+        audit_logs_stale = len(audit_rows) == 0
+
         return {
             "cutoff_utc": cutoff,
             "per_agent_executions": per_agent_clean,
             "ha_degraded_count": ha_degraded,
             "stalled_revisions": stalled_revisions,
             "audit_logs": audit_rows,
+            "audit_logs_latest_at": audit_latest_at,
+            "audit_logs_stale": audit_logs_stale,
             "social_feedback": new_feedback,
         }
     finally:
@@ -464,37 +469,112 @@ def _persist_trainer_outcomes(outcomes: Dict[str, List[Dict[str, str]]]) -> Dict
         sconn.close()
 
 
+def _count_permanent_lessons() -> int:
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    try:
+        return int(conn.execute("SELECT COUNT(*) FROM agent_lessons WHERE source != 'dream_loop'").fetchone()[0])
+    finally:
+        conn.close()
+
+
+def _check_post_run_invariants(perm_lessons_before: int) -> List[str]:
+    """Verifies hard bounds after compaction so silent bloat or deletion fails loudly."""
+    violations: List[str] = []
+    sconn = sqlite3.connect(DB_PATH, timeout=30.0)
+    try:
+        perm_after = int(sconn.execute("SELECT COUNT(*) FROM agent_lessons WHERE source != 'dream_loop'").fetchone()[0])
+        if perm_after < perm_lessons_before:
+            violations.append(
+                f"permanent_lessons_dropped:{perm_lessons_before}->{perm_after}"
+            )
+        for ag, cnt in sconn.execute(
+            "SELECT agent_name, COUNT(*) FROM agent_lessons WHERE source = 'dream_loop' GROUP BY agent_name"
+        ).fetchall():
+            if cnt > MAX_DREAM_LESSONS_PER_AGENT:
+                violations.append(f"lesson_cap_exceeded:{ag}={cnt}>{MAX_DREAM_LESSONS_PER_AGENT}")
+        total_dream_lessons = int(
+            sconn.execute("SELECT COUNT(*) FROM agent_lessons WHERE source = 'dream_loop'").fetchone()[0]
+        )
+        if total_dream_lessons > 15 * MAX_DREAM_LESSONS_PER_AGENT:
+            violations.append(f"total_dream_lessons_high:{total_dream_lessons}")
+    finally:
+        sconn.close()
+
+    vconn = vector_memory.get_db_connection()
+    try:
+        counts: Dict[str, int] = defaultdict(int)
+        for ag_id, content in vconn.execute(
+            "SELECT agent_id, content FROM agent_memories WHERE category IN ('operational_rule', 'domain_knowledge')"
+        ).fetchall():
+            if _is_dream_memory_content(content):
+                counts[_normalize_agent_id(ag_id)] += 1
+        for ag, cnt in counts.items():
+            if cnt > MAX_DREAM_MEMORIES_PER_AGENT:
+                violations.append(f"memory_cap_exceeded:{ag}={cnt}>{MAX_DREAM_MEMORIES_PER_AGENT}")
+    finally:
+        vconn.close()
+
+    return violations
+
+
 async def run_dream_loop(hours_back: int = 24) -> Dict[str, Any]:
     """Executes the full Quality Team nightly Dream Loop."""
     start_ts = time.time()
     _backup_databases()
+    perm_lessons_before = _count_permanent_lessons()
     audit = _collect_daily_audit(hours_back=hours_back)
     cleanup = _deduplicate_feedback_and_compact_vectors()
     evaluations = await _auditor_evaluate_executions(audit)
     trainer_outcomes = await _trainer_reinforce_and_plan(evaluations)
     persisted = _persist_trainer_outcomes(trainer_outcomes)
     stats = vector_memory.get_memory_stats()
+    total_memories = int(stats.get("total_memories", 0))
+    violations = _check_post_run_invariants(perm_lessons_before)
+
+    # Guardrail #1: flag zero-op compaction while memory pool is bloated as DEGRADED
+    if cleanup["pruned_vectors"] == 0 and total_memories > 150:
+        violations.append(f"zero_pruned_high_memory:{total_memories}>150")
+
+    flow_status = "DEGRADED" if violations else "SUCCESS"
     duration_ms = int((time.time() - start_ts) * 1000)
 
     summary = (
-        f"Dream Loop complete: reviewed {len(evaluations)} agents, "
+        f"Dream Loop {flow_status}: reviewed {len(evaluations)} agents, "
         f"pruned {cleanup['pruned_vectors']} stale/dup vectors, "
         f"pruned {cleanup['pruned_lessons']} stale/dup lessons, "
         f"deduped {cleanup['deduped_feedback']} feedback rows, "
         f"reinforced {persisted['reinforced']} wins, added {persisted['plans_added']} improvement plans. "
-        f"Total memories: {stats.get('total_memories', 0)}."
+        f"Total memories: {total_memories}."
     )
+    if violations:
+        summary += f" Violations: {', '.join(violations)}."
+
+    try:
+        upsert_action_task(
+            issue_key="dream_loop_health",
+            title="Dream Loop compaction/invariant warning" if violations else "Dream Loop healthy",
+            description="; ".join(violations) if violations else "All Dream Loop invariants passed.",
+            priority="high" if violations else "low",
+            category="system",
+            source="dream_loop",
+            agent_name="auditor",
+            status="open" if violations else "resolved",
+            metadata={"violations": violations, "total_memories": total_memories},
+        )
+    except Exception as exc:
+        logger.warning("Failed to upsert dream_loop_health action task: %s", exc)
+
     log_request_flow(
         flow_id=f"dream_loop_{int(time.time())}",
         source="dream_loop",
         title="Quality Team — Nightly Dream Loop & Training",
-        status="SUCCESS",
+        status=flow_status,
         agents_involved=["Audrey Chen", "Elena Vance"],
         steps=[
             {
                 "step": "Per-Agent Execution Review & Vector Compaction",
                 "agent": "Audrey Chen",
-                "action": f"Evaluated {len(evaluations)} agents; pruned {cleanup['pruned_vectors']} vectors",
+                "action": f"Evaluated {len(evaluations)} agents; pruned {cleanup['pruned_vectors']} vectors & {cleanup['pruned_lessons']} lessons",
                 "status": "ok",
             },
             {
@@ -503,17 +583,26 @@ async def run_dream_loop(hours_back: int = 24) -> Dict[str, Any]:
                 "action": f"Reinforced {persisted['reinforced']} wins; created {persisted['plans_added']} improvement plans",
                 "status": "ok",
             },
+            {
+                "step": "Post-Run Invariant Gate",
+                "agent": "Audrey Chen",
+                "action": "All invariants passed" if not violations else f"Violations: {', '.join(violations)}",
+                "status": "ok" if not violations else "error",
+            },
         ],
         result_summary=summary,
         duration_ms=duration_ms,
         category="system",
     )
     return {
-        "ok": True,
+        "ok": not violations,
+        "status": flow_status,
+        "violations": violations,
         "summary": summary,
         "agents_evaluated": len(evaluations),
         "cleanup": cleanup,
         "persisted": persisted,
         "memory_stats": stats,
+        "audit_logs_stale": audit.get("audit_logs_stale", False),
         "duration_ms": duration_ms,
     }

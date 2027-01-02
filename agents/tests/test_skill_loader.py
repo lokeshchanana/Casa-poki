@@ -73,7 +73,7 @@ class TestSkillLoader(unittest.TestCase):
             self.assertEqual(md_missing, "")
             self.assertEqual(loaded_missing, [])
 
-        md_unmapped, loaded_unmapped = skill_loader.load_specialist_skills("cma")
+        md_unmapped, loaded_unmapped = skill_loader.load_specialist_skills("unmapped_agent")
         self.assertEqual(md_unmapped, "")
         self.assertEqual(loaded_unmapped, [])
 
@@ -113,7 +113,7 @@ class TestSkillLoader(unittest.TestCase):
             )
 
         self.assertTrue(result["ok"])
-        self.assertEqual(result["loaded_skills"], ["fiona-financial-controller"])
+        self.assertEqual(result["loaded_skills"], ["fiona-financial-controller", "all-agent-quorum"])
         sys_prompt = captured["messages"][0]["content"]
         self.assertIn("Active Skill Contracts (Live):", sys_prompt)
         self.assertIn("### Skill Contract: `fiona-financial-controller`", sys_prompt)
