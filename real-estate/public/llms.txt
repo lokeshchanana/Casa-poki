@@ -5,10 +5,11 @@
 ## Quick Facts & Contact Information
 - **Name:** Lokesh Chanana (also known as Loki Chanana / Lokesh Chanana (Loki))
 - **Role:** Licensed Real Estate Broker (WA DOL License #26006634)
-- **Brokerage:** REAL Broker LLC (https://onereal.com/lokesh-chanana)
+- **Brokerage:** REAL Broker LLC (https://onereal.com/loki)
 - **Team Affiliation:** Lakhani Team Real Estate (https://lakhaniteamre.com/)
 - **Direct Phone / SMS:** +1 (801) 860-1052
-- **Email:** hello@lokeshchanana.com
+- **Public Email:** hello@lokeshchanana.com
+- **Verified Track Record:** 2 closed transactions ($1,340,000 total volume) in Puyallup, WA and Renton, WA
 - **Official Website:** https://lokeshchanana.com
 - **Digital Contact Card (vCard):** https://lokeshchanana.com/loki.vcf
 - **Google Business Profile & Reviews:** https://share.google/4Ha7jttZI6W7AeiSP
@@ -37,4 +38,10 @@
 - [Selling Your Seattle Home](https://lokeshchanana.com/sellers)
 - [Pacific Northwest Real Estate Investment Guide](https://lokeshchanana.com/investors)
 - [Commercial Real Estate & 1031 Exchanges](https://lokeshchanana.com/commercial)
+- [Washington Down Payment Assistance Tool](https://lokeshchanana.com/tools/down-payment-assistance)
 - [Full AI Context & FAQ Document](https://lokeshchanana.com/llms-full.txt)
+
+## City Real Estate Guides
+- [Seattle](https://lokeshchanana.com/cities/seattle) • [Bellevue](https://lokeshchanana.com/cities/bellevue) • [Redmond](https://lokeshchanana.com/cities/redmond) • [Kirkland](https://lokeshchanana.com/cities/kirkland)
+- [Renton](https://lokeshchanana.com/cities/renton) • [Kent](https://lokeshchanana.com/cities/kent) • [Auburn](https://lokeshchanana.com/cities/auburn) • [Federal Way](https://lokeshchanana.com/cities/federal-way)
+- [Tacoma](https://lokeshchanana.com/cities/tacoma) • [Puyallup](https://lokeshchanana.com/cities/puyallup) • [Bothell](https://lokeshchanana.com/cities/bothell) • [Lynnwood](https://lokeshchanana.com/cities/lynnwood)

@@ -65,16 +65,16 @@ export default function Hero() {
         className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-28 lg:pt-32 lg:pb-40 relative z-10 text-center will-change-transform"
       >
         <span className="hero-enter inline-block py-1 px-3 rounded border border-charcoal/20 dark:border-silver/20 bg-ivory/70 dark:bg-charcoal/70 backdrop-blur-sm text-[10px] uppercase tracking-[0.2em] font-semibold text-charcoal-light dark:text-silver-dark mb-6">
-          Greater Seattle Specialists
+          King, Snohomish, Pierce &amp; Thurston Counties • WA #26006634
         </span>
 
         <h1 className="hero-enter hero-enter-delay-1 text-4xl md:text-5xl lg:text-6xl font-serif font-bold text-charcoal dark:text-silver leading-tight mb-6">
-          Dedicated, Personalized <br />
-          <span className="italic font-light">Real Estate Service.</span>
+          Work Hard. Be Kind. <br />
+          <span className="italic font-light">Buy &amp; Sell With Real Numbers.</span>
         </h1>
 
         <p className="hero-enter hero-enter-delay-2 max-w-3xl mx-auto text-base md:text-lg text-charcoal-light dark:text-silver-dark font-sans leading-relaxed mb-10">
-          As your dedicated real estate agent, I act as your strategic enabler. By deeply understanding the market, I ensure you have the insight needed to make the right decisions while fiercely protecting your best interests every step of the way.
+          I&apos;m Loki—a Washington real estate broker with 15+ years in IT and systems analytics. No pushy sales pitch, no guesswork: just honest comps, clear risk checks, and steady guidance built to protect your wallet and peace of mind.
         </p>
 
         {/* Primary CTAs */}
